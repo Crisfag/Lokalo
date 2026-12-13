@@ -3,6 +3,10 @@ import { uid, nowIso } from "./util.js";
 
 const T = {
   fr: {
+    deposit_failed: ["Caution non bloquée : « {item} »", "Ta carte a refusé le blocage de la caution pour « {item} ». Enregistre une autre carte depuis la réservation."],
+    deposit_failed_owner: ["Caution non bloquée : « {item} »", "La caution de « {item} » n'a pas pu être bloquée sur la carte de la personne qui loue. Elle peut enregistrer une autre carte ; sinon, demande la caution en main propre."],
+    deposit_released: ["Caution libérée : « {item} »", "La caution de « {item} » est libérée : le montant n'est plus bloqué sur ta carte."],
+    deposit_claimed: ["Caution retenue en partie : « {item} »", "{actor} a retenu une partie de la caution pour « {item} ». Le montant et la raison sont dans la réservation."],
     request: ["Nouvelle demande pour « {item} »", "{actor} aimerait louer « {item} ». Réponds vite : les demandes non traitées expirent."],
     accepted: ["Réservation acceptée : « {item} »", "{actor} a accepté ta demande. Si un paiement en ligne est demandé, règle-le vite pour garder tes dates."],
     declined: ["Demande refusée : « {item} »", "{actor} ne peut pas te prêter « {item} » à ces dates. D'autres voisins l'ont peut-être !"],
@@ -14,6 +18,10 @@ const T = {
     open: "Ouvrir sur Lokalo", footer: "Tu reçois cet e-mail car tu as un compte Lokalo. Tu peux couper ces e-mails dans ton profil.",
   },
   nl: {
+    deposit_failed: ["Waarborg niet geblokkeerd: « {item} »", "Je kaart weigerde de blokkering van de waarborg voor « {item} ». Registreer een andere kaart vanuit de reservatie."],
+    deposit_failed_owner: ["Waarborg niet geblokkeerd: « {item} »", "De waarborg voor « {item} » kon niet op de kaart van de huurder geblokkeerd worden. De huurder kan een andere kaart registreren; anders vraag je de waarborg bij het ophalen."],
+    deposit_released: ["Waarborg vrijgegeven: « {item} »", "De waarborg voor « {item} » is vrijgegeven: het bedrag is niet langer geblokkeerd op je kaart."],
+    deposit_claimed: ["Deel van de waarborg ingehouden: « {item} »", "{actor} heeft een deel van de waarborg voor « {item} » ingehouden. Bedrag en reden staan in de reservatie."],
     request: ["Nieuwe aanvraag voor « {item} »", "{actor} wil « {item} » huren. Antwoord snel: onbehandelde aanvragen vervallen."],
     accepted: ["Reservatie aanvaard: « {item} »", "{actor} heeft je aanvraag aanvaard. Moet je online betalen, doe het dan snel om je data te houden."],
     declined: ["Aanvraag geweigerd: « {item} »", "{actor} kan « {item} » op die data niet uitlenen. Misschien heeft een andere buur het!"],
@@ -25,6 +33,10 @@ const T = {
     open: "Openen op Lokalo", footer: "Je krijgt deze e-mail omdat je een Lokalo-account hebt. Je kan deze e-mails uitzetten in je profiel.",
   },
   en: {
+    deposit_failed: ["Deposit not held: “{item}”", "Your card declined the deposit hold for “{item}”. Save another card from the booking."],
+    deposit_failed_owner: ["Deposit not held: “{item}”", "The deposit for “{item}” couldn't be held on the renter's card. They can save another card; otherwise ask for the deposit in person."],
+    deposit_released: ["Deposit released: “{item}”", "The deposit for “{item}” is released: the amount is no longer held on your card."],
+    deposit_claimed: ["Part of the deposit kept: “{item}”", "{actor} kept part of the deposit for “{item}”. The amount and reason are in the booking."],
     request: ["New request for “{item}”", "{actor} would like to rent “{item}”. Reply soon: unanswered requests expire."],
     accepted: ["Booking accepted: “{item}”", "{actor} accepted your request. If online payment is asked, pay soon to keep your dates."],
     paid: ["Payment received: “{item}”", "{actor} paid for “{item}”. Lokalo sends you the money the day after the rental ends."],

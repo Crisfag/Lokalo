@@ -814,3 +814,16 @@ input::placeholder, textarea::placeholder { color: #9A9A9A; }
 .pay-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .pay-head strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tbl .tags { display: inline-flex; gap: 6px; }
+
+/* Caution bloquée */
+.st-dep-card_needed { background: var(--sun-soft); color: var(--ink); }
+.st-dep-card_saved, .st-dep-held { background: var(--line); color: var(--ink); }
+.st-dep-released { background: var(--green-soft); color: var(--green-ink); }
+.st-dep-failed, .st-dep-claimed { background: var(--red-soft, #fde8e6); color: var(--red-ink, #b3261e); }
+.toggle-off { opacity: .6; }
+.toggle-off a { text-decoration: underline; font-weight: 650; }
+.dep-decide { background: var(--bg); }
+.dep-more { margin-top: 10px; }
+.dep-more summary { cursor: pointer; font-weight: 650; font-size: .9rem; padding: 8px 0; }
+.dep-more .form { display: grid; gap: 10px; margin-top: 6px; }
+.dep-claim blockquote { margin: 0 0 8px 26px; padding: 8px 12px; border-left: 3px solid var(--line-2); color: var(--ink-2); font-size: .9rem; }

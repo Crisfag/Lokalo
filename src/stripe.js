@@ -9,6 +9,7 @@
 import { json, fail, nowIso, today, feePercent } from "./util.js";
 import { requireUser } from "./auth.js";
 import { notify } from "./notify.js";
+import { cardSaved } from "./deposit.js";
 
 export const stripeOn = (env) => !!env.STRIPE_SECRET_KEY;
 const API = (env) => (env.STRIPE_API_BASE || "https://api.stripe.com").replace(/\/$/, "");
@@ -230,7 +231,8 @@ export async function webhook(request, env) {
   const event = JSON.parse(raw);
   if (await env.DB.prepare("SELECT 1 FROM stripe_events WHERE id = ?").bind(event.id).first()) return json({ received: true });
   const o = event.data && event.data.object;
-  if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") await markPaid(env, o);
+  if (event.type === "checkout.session.completed" && o.mode === "setup") await cardSaved(env, o);
+  else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") await markPaid(env, o);
   else if (event.type === "account.updated") {
     await env.DB.prepare("UPDATE users SET payouts_ready = ? WHERE stripe_account = ?").bind(isReady(o) ? 1 : 0, o.id).run();
   }
@@ -244,6 +246,6 @@ export function backFromStripe(url) {
   const vers = url.searchParams.get("vers");
   const id = (url.searchParams.get("id") || "").replace(/[^a-z0-9]/g, "");
   let to = "/#/espace?tab=earnings";
-  if (vers === "reservation" && id) to = `/#/reservation/${id}${url.searchParams.get("paye") ? "?paye=1" : ""}`;
+  if (vers === "reservation" && id) to = `/#/reservation/${id}${url.searchParams.get("paye") ? "?paye=1" : url.searchParams.get("caution") ? "?caution=1" : ""}`;
   return Response.redirect(url.origin + to, 302);
 }

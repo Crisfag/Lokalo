@@ -5,7 +5,7 @@ import http from "node:http";
 
 const PORT = Number(process.argv[2] || 12111);
 const calls = [];
-const store = { accounts: {}, sessions: {}, intents: {} };
+const store = { accounts: {}, sessions: {}, intents: {}, customers: {}, setups: {} };
 const idem = {};
 let n = 0;
 const id = (p) => `${p}_mock${(++n).toString(36)}${Date.now().toString(36)}`;
@@ -41,6 +41,25 @@ http.createServer(async (req, res) => {
   }
   if (m[1] === "accounts" && m[3] === "login_links") return ok({ object: "login_link", url: `https://connect.stripe.test/express/${m[2]}` });
   if (url.pathname === "/v1/account_links") return ok({ object: "account_link", url: `https://connect.stripe.test/setup/${p.account}` });
+  if (url.pathname === "/v1/customers") {
+    const c = { id: id("cus"), object: "customer", email: p.email }; store.customers[c.id] = c; return ok(c);
+  }
+  // Mode « setup » : enregistrement d'une carte. Un client dont l'e-mail contient « refus » a une carte qui refuse les blocages.
+  if (req.method === "POST" && url.pathname === "/v1/checkout/sessions" && p.mode === "setup") {
+    const c = store.customers[p.customer] || {};
+    const si = { id: id("seti"), object: "setup_intent", status: "succeeded", payment_method: (c.email || "").includes("refus") ? id("pm_fail") : id("pm"), customer: p.customer };
+    store.setups[si.id] = si;
+    const s = { id: id("cs"), object: "checkout.session", mode: "setup", status: "open", url: `https://checkout.stripe.test/setup/${n}`, setup_intent: si.id, customer: p.customer, metadata: { booking_id: p["metadata[booking_id]"], kind: p["metadata[kind]"] } };
+    store.sessions[s.id] = s; return ok(s);
+  }
+  if (m[1] === "setup_intents" && m[2]) { const si = store.setups[m[2]]; return si ? ok(si) : send(res, 404, { error: { message: "No such setup_intent" } }); }
+  if (req.method === "POST" && url.pathname === "/v1/payment_intents") {
+    if ((p.payment_method || "").startsWith("pm_fail")) return send(res, 402, { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } });
+    const pi = { id: id("pi"), object: "payment_intent", amount: Number(p.amount), status: p.capture_method === "manual" ? "requires_capture" : "succeeded", latest_charge: id("ch") };
+    store.intents[pi.id] = pi; return ok(pi);
+  }
+  if (m[1] === "payment_intents" && m[3] === "cancel") { const pi = store.intents[m[2]]; pi.status = "canceled"; return ok(pi); }
+  if (m[1] === "payment_intents" && m[3] === "capture") { const pi = store.intents[m[2]]; pi.status = "succeeded"; pi.amount_received = Number(p.amount_to_capture || pi.amount); return ok(pi); }
   if (req.method === "POST" && url.pathname === "/v1/checkout/sessions") {
     const pi = { id: id("pi"), object: "payment_intent", amount: Number(p["line_items[0][price_data][unit_amount]"]), latest_charge: id("ch") };
     store.intents[pi.id] = pi;

@@ -178,11 +178,12 @@ export async function detail(request, env, id) {
       id: it.id, title: it.title, description: it.description, category: it.category, city: it.city,
       postal_code: it.postal_code, province: province(it.postal_code), price_day: it.price_day, deposit: it.deposit,
       min_days: it.min_days, instant_book: !!it.instant_book, last_minute: !!it.last_minute, auto_promo: it.auto_promo,
-      discount_3d: it.discount_3d, discount_7d: it.discount_7d, views: it.views,
+      discount_3d: it.discount_3d, discount_7d: it.discount_7d, views: it.views, deposit_hold: !!it.deposit_hold,
       photos: JSON.parse(it.photos || "[]"), status: it.status, created_at: it.created_at,
     },
     owner: { id: it.owner_id, name: it.owner_name.split(" ")[0], city: it.owner_city, bio: it.owner_bio, avatar: it.owner_avatar, since: it.owner_since, rating: ownerStats.rating, reviews: ownerStats.n, items: ownerCount.n },
     calendar, promos: st.promos, reviews: reviews.results, mine: !!mine, today: t, similar, favorite: !!fav, pay_online: online, fee_percent: onlinePercent(env, online),
+    deposit_card: !!(online && it.deposit_hold && it.deposit > 0),
   });
 }
 
@@ -208,7 +209,7 @@ function readItem(b, user) {
     title, category: b.category, city, postal_code: postal, description: str(b.description, 3000),
     price_day: int(Number(b.price_day) * 100, 0, 100000, 0), deposit: int(Number(b.deposit) * 100, 0, 500000, 0),
     min_days: int(b.min_days, 1, 30, 1), instant_book: b.instant_book ? 1 : 0, last_minute: b.last_minute ? 1 : 0,
-    auto_promo: int(b.auto_promo, 0, 70, 0), status: b.status === "paused" ? "paused" : "active",
+    auto_promo: int(b.auto_promo, 0, 70, 0), deposit_hold: b.deposit_hold ? 1 : 0, status: b.status === "paused" ? "paused" : "active",
     discount_3d: int(b.discount_3d, 0, 60, 0), discount_7d: int(b.discount_7d, 0, 70, 0),
   };
 }
@@ -220,10 +221,10 @@ export async function create(request, env) {
   if (n.n >= 100) fail(400, "too_many_items");
   const id = uid(8);
   await env.DB.prepare(
-    `INSERT INTO items (id, owner_id, title, description, category, city, postal_code, price_day, deposit, min_days, instant_book, last_minute, auto_promo, discount_3d, discount_7d, status, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO items (id, owner_id, title, description, category, city, postal_code, price_day, deposit, min_days, instant_book, last_minute, auto_promo, discount_3d, discount_7d, status, created_at, deposit_hold)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(id, user.id, v.title, v.description, v.category, v.city, v.postal_code, v.price_day, v.deposit, v.min_days,
-    v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, nowIso()).run();
+    v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, nowIso(), v.deposit_hold).run();
   return json({ id }, 201);
 }
 
@@ -232,9 +233,9 @@ export async function update(request, env, id) {
   const v = readItem(await body(request), user);
   await env.DB.prepare(
     `UPDATE items SET title=?, description=?, category=?, city=?, postal_code=?, price_day=?, deposit=?, min_days=?,
-       instant_book=?, last_minute=?, auto_promo=?, discount_3d=?, discount_7d=?, status=? WHERE id=?`
+       instant_book=?, last_minute=?, auto_promo=?, discount_3d=?, discount_7d=?, status=?, deposit_hold=? WHERE id=?`
   ).bind(v.title, v.description, v.category, v.city, v.postal_code, v.price_day, v.deposit, v.min_days,
-    v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, id).run();
+    v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, v.deposit_hold, id).run();
   return json({ ok: true });
 }
 

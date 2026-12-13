@@ -59,7 +59,18 @@ Fonctionnement :
 - Lokalo garde l'argent pendant la location, puis vire le prix au propriétaire le
   lendemain de la fin (tâche planifiée toutes les heures). Les frais restent à Lokalo.
 - Annulation avant le virement : remboursement complet, frais compris.
-- La caution reste réglée à la remise : Bancontact ne permet pas de bloquer un montant.
+- Caution : par défaut, elle se règle à la remise. Le propriétaire peut cocher
+  « Bloquer la caution sur la carte du locataire » sur son annonce (virements actifs requis) :
+  - après le paiement, la personne qui loue enregistre une carte chez Stripe (rien n'est
+    débité ; sans carte avant l'échéance, la réservation est annulée et remboursée) ;
+  - la veille de la location, le montant est bloqué sur la carte. Une autorisation carte
+    dure 7 jours : pour une longue location, elle est renouvelée automatiquement ;
+  - au retour, le propriétaire a 48 h pour libérer la caution ou en retenir une partie,
+    avec une raison visible par l'autre personne. Le montant retenu lui est viré ;
+    sans réponse, la caution est libérée toute seule ;
+  - carte refusée : les deux sont prévenus, une autre carte peut être enregistrée, sinon
+    la caution se règle à la remise.
+  - Bancontact ne permet pas de bloquer un montant : la caution passe toujours par carte.
 
 Mise en route (compte Stripe belge) :
 1. Créer le compte sur stripe.com, activer **Connect** (comptes Express) et le moyen de
@@ -118,8 +129,8 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 96 vérifications (inscription aux virements, paiement
-Bancontact, webhook signé, virement au propriétaire, remboursement).
+Le test complet passe alors à 119 vérifications (inscription aux virements, paiement
+Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)
 
@@ -144,7 +155,6 @@ Après une mise à jour qui ajoute une migration (dossier `migrations/`), relanc
 
 ## Pour aller plus loin
 
-- Caution bloquée par carte (empreinte bancaire), en plus du paiement Bancontact.
 - Recherche par distance (« à moins de 10 km ») avec les coordonnées des communes.
 - Conditions générales, vie privée (RGPD) et assurance : à faire valider avant
   l'ouverture au public.

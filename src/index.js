@@ -4,6 +4,7 @@ import * as auth from "./auth.js";
 import * as items from "./items.js";
 import * as bookings from "./bookings.js";
 import * as pay from "./stripe.js";
+import * as deposit from "./deposit.js";
 
 const routes = [
   ["POST", /^\/api\/auth\/signup$/, auth.signup],
@@ -27,6 +28,8 @@ const routes = [
   ["POST", /^\/api\/me\/payouts$/, pay.startOnboarding],
   ["POST", /^\/api\/me\/payouts\/dashboard$/, pay.payoutDashboard],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/pay$/, pay.pay],
+  ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit-card$/, deposit.saveCard],
+  ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit$/, deposit.decide],
   ["POST", /^\/api\/stripe\/webhook$/, pay.webhook],
 
   ["GET", /^\/api\/items$/, items.search],
@@ -93,9 +96,10 @@ export default {
     return json({ error: "not_found" }, 404);
   },
 
-  // Toutes les heures : locations terminées, demandes expirées, virements aux propriétaires.
+  // Toutes les heures : locations terminées, demandes expirées, virements aux propriétaires, cautions.
   async scheduled(event, env0, ctx) {
     const env = { ...env0, ctx };
-    ctx.waitUntil(bookings.housekeeping(env).then(() => pay.processTransfers(env)));
+    // housekeeping lance aussi les virements et les cautions (via env.ctx).
+    ctx.waitUntil(bookings.housekeeping(env));
   },
 };

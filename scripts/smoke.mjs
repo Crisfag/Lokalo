@@ -203,6 +203,70 @@ else {
   check(rf.length === 1 && rf[0].params.payment_intent === cs2.res.payment_intent, "remboursement complet envoyé à Stripe");
   check((await eric(`/api/bookings/${k2.data.id}`)).data.booking.payment_status === "refunded", "statut : remboursé");
   check((await fetch(BASE + `/stripe/retour?vers=reservation&id=${k2.data.id}&paye=1`, { redirect: "manual" })).headers.get("location").endsWith(`/#/reservation/${k2.data.id}?paye=1`), "retour de Stripe vers la réservation");
+
+  // Caution bloquée par carte (option du propriétaire).
+  const it3 = (await dina("/api/items", { method: "POST", json: { title: "Perforateur Hilti", category: "diy", price_day: 15, deposit: 50, city: "Liège", postal_code: "4000", instant_book: true, last_minute: true, deposit_hold: true } })).data.id;
+  const d3 = (await eric(`/api/items/${it3}`)).data;
+  check(d3.deposit_card === true && d3.item.deposit_hold === true, "caution bloquée par carte annoncée sur la fiche");
+  const c1 = await eric("/api/bookings", { method: "POST", json: { item_id: it3, start_day: T, end_day: T } });
+  check(c1.data.payment_status === "due" && c1.data.deposit_status === "card_needed", "réservation : paiement + carte pour la caution demandés");
+  await eric(`/api/bookings/${c1.data.id}/pay`, { method: "POST", json: {} });
+  const ccs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params["metadata[booking_id]"] === c1.data.id).pop();
+  await hook("checkout.session.completed", { ...ccs.res, payment_status: "paid", status: "complete" });
+  check((await eric(`/api/bookings/${c1.data.id}`)).data.other.phone === null, "payé mais sans carte : coordonnées encore masquées");
+  check((await eric(`/api/bookings/${c1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.error === "deposit_card_needed", "pas de clôture sans carte pour la caution");
+  const sc = await eric(`/api/bookings/${c1.data.id}/deposit-card`, { method: "POST", json: {} });
+  check(sc.status === 200 && sc.data.url.startsWith("https://checkout.stripe.test/setup/"), "page Stripe d'enregistrement de carte");
+  const scs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params.mode === "setup" && c.params["metadata[booking_id]"] === c1.data.id).pop();
+  check(scs.params["payment_method_types[0]"] === "card" && !scs.params["payment_method_types[1]"] && scs.params.customer.startsWith("cus_"), "carte uniquement, client Stripe créé");
+  await hook("checkout.session.completed", { ...scs.res, status: "complete" });
+  const h1 = (await mock("/_calls")).filter((c) => c.path === "/v1/payment_intents" && c.method === "POST" && c.params["metadata[booking_id]"] === c1.data.id);
+  check(h1.length === 1 && h1[0].params.amount === "5000" && h1[0].params.capture_method === "manual" && h1[0].params.off_session === "true", "50 € bloqués sur la carte (location aujourd'hui)");
+  const v3 = (await eric(`/api/bookings/${c1.data.id}`)).data;
+  check(v3.booking.deposit_status === "held" && v3.other.phone === "0499 11 22 33" && v3.booking.deposit_pm === undefined, "caution bloquée, coordonnées visibles, identifiants Stripe non exposés");
+  check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).data.error === "deposit_not_held", "pas de décision avant le retour");
+  await eric(`/api/bookings/${c1.data.id}/action`, { method: "POST", json: { action: "complete" } });
+  check((await dina(`/api/bookings/${c1.data.id}`)).data.booking.deposit_release_at > new Date().toISOString(), "retour : 48 h pour décider");
+  check((await eric(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).status === 404, "seul le propriétaire décide");
+  check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 60, reason: "Mèche cassée dans le mandrin" } })).data.error === "claim_too_high", "pas plus que la caution");
+  check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 10, reason: "abîmé" } })).data.error === "reason_required", "raison obligatoire");
+  const cl = await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 12.5, reason: "Mèche cassée dans le mandrin, remplacement 12,50 €" } });
+  check(cl.data.deposit_status === "claimed" && cl.data.claimed === 1250, "12,50 € retenus sur la caution");
+  const cap = (await mock("/_calls")).filter((c) => c.path === `/v1/payment_intents/${h1[0].res.id}/capture`);
+  const dtr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === c1.data.id && c.params["metadata[kind]"] === "deposit");
+  check(cap.length === 1 && cap[0].params.amount_to_capture === "1250" && dtr.length === 1 && dtr[0].params.amount === "1250", "capture partielle et virement du montant retenu à Dina");
+  check((await eric("/api/notifications")).data.notifications.some((x) => x.kind === "deposit_claimed"), "Éric prévenu, raison visible");
+  check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).data.error === "deposit_not_held", "décision unique");
+
+  // Carte refusée, puis annulation.
+  const fanny = client();
+  await fanny("/api/auth/signup", { method: "POST", json: { email: `fanny.refus.${stamp}@exemple.be`, password: "motdepasse1", name: "Fanny Colin", city: "Liège", postal_code: "4000" } });
+  const c2 = await fanny("/api/bookings", { method: "POST", json: { item_id: it3, start_day: TM, end_day: TM } });
+  await fanny(`/api/bookings/${c2.data.id}/pay`, { method: "POST", json: {} });
+  const fcs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params["metadata[booking_id]"] === c2.data.id).pop();
+  await hook("checkout.session.completed", { ...fcs.res, payment_status: "paid", status: "complete" });
+  await fanny(`/api/bookings/${c2.data.id}/deposit-card`, { method: "POST", json: {} });
+  const fsc = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params.mode === "setup" && c.params["metadata[booking_id]"] === c2.data.id).pop();
+  await hook("checkout.session.completed", { ...fsc.res, status: "complete" });
+  check((await fanny(`/api/bookings/${c2.data.id}`)).data.booking.deposit_status === "failed", "carte refusée : caution non bloquée");
+  check((await dina("/api/notifications")).data.notifications.some((x) => x.kind === "deposit_failed_owner"), "Dina prévenue : demander la caution en main propre");
+  check((await fanny(`/api/bookings/${c2.data.id}/deposit-card`, { method: "POST", json: {} })).status === 200, "possibilité d'enregistrer une autre carte");
+  await fanny(`/api/bookings/${c2.data.id}/action`, { method: "POST", json: { action: "cancel" } });
+  const fv = (await fanny(`/api/bookings/${c2.data.id}`)).data.booking;
+  check(fv.payment_status === "refunded" && fv.deposit_status === "none", "annulation : remboursée, plus de caution");
+
+  // Caution bloquée puis réservation annulée : libérée.
+  const c3 = await eric("/api/bookings", { method: "POST", json: { item_id: it3, start_day: TM, end_day: TM } });
+  await eric(`/api/bookings/${c3.data.id}/pay`, { method: "POST", json: {} });
+  const ecs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params["metadata[booking_id]"] === c3.data.id).pop();
+  await hook("checkout.session.completed", { ...ecs.res, payment_status: "paid", status: "complete" });
+  await eric(`/api/bookings/${c3.data.id}/deposit-card`, { method: "POST", json: {} });
+  const esc2 = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params.mode === "setup" && c.params["metadata[booking_id]"] === c3.data.id).pop();
+  await hook("checkout.session.completed", { ...esc2.res, status: "complete" });
+  check((await eric(`/api/bookings/${c3.data.id}`)).data.booking.deposit_status === "held", "caution bloquée la veille");
+  const h3 = (await mock("/_calls")).filter((c) => c.path === "/v1/payment_intents" && c.method === "POST" && c.params["metadata[booking_id]"] === c3.data.id).pop();
+  await dina(`/api/bookings/${c3.data.id}/action`, { method: "POST", json: { action: "cancel" } });
+  check((await mock("/_calls")).some((c) => c.path === `/v1/payment_intents/${h3.res.id}/cancel`) && (await eric(`/api/bookings/${c3.data.id}`)).data.booking.deposit_status === "released", "annulée : caution libérée sur la carte");
 }
 
 // Notifications et boîte de réception

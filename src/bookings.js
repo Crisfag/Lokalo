@@ -2,18 +2,26 @@
 import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, quote } from "./util.js";
 import { ownerOnline, onlinePercent, paymentDeadline, refundBooking, processTransfers, stripeOn } from "./stripe.js";
 import { notify } from "./notify.js";
+import { cancelDeposit, startClaimWindow, processDeposits } from "./deposit.js";
 import { requireUser } from "./auth.js";
 import { isAvailable, promosOf } from "./items.js";
 
 // Les locations terminées passent en « completed », les demandes jamais traitées en « expired ».
 async function housekeeping(env) {
   const t = today();
+  // Réservations confirmées jamais payées (ou sans carte pour la caution) dans le délai : libérées.
+  const late = (await env.DB.prepare(
+    "SELECT * FROM bookings WHERE status='accepted' AND (payment_status='due' OR deposit_status='card_needed') AND payment_due_at < ? LIMIT 25"
+  ).bind(nowIso()).all()).results;
+  for (const b of late) {
+    await env.DB.prepare("UPDATE bookings SET status='expired', updated_at=? WHERE id=?").bind(nowIso(), b.id).run();
+    if (b.payment_status === "paid") await refundBooking(env, b).catch((e) => console.error("refund", b.id, e.message));
+  }
   await env.DB.batch([
-    env.DB.prepare("UPDATE bookings SET status='expired', updated_at=? WHERE status='accepted' AND payment_status='due' AND payment_due_at < ?").bind(nowIso(), nowIso()),
     env.DB.prepare("UPDATE bookings SET status='completed', updated_at=? WHERE status='accepted' AND end_day < ?").bind(nowIso(), t),
     env.DB.prepare("UPDATE bookings SET status='expired', updated_at=? WHERE status='pending' AND start_day < ?").bind(nowIso(), t),
   ]);
-  if (stripeOn(env) && env.ctx) env.ctx.waitUntil(processTransfers(env).catch((e) => console.error(e)));
+  if (stripeOn(env) && env.ctx) env.ctx.waitUntil(Promise.all([processTransfers(env), processDeposits(env)]).catch((e) => console.error(e)));
 }
 export { housekeeping };
 
@@ -61,15 +69,18 @@ async function createOne(env, user, b) {
   // Paiement en ligne : à régler dès que la réservation est acceptée.
   const payStatus = online ? (status === "accepted" ? "due" : "none") : "none";
   const due = online && status === "accepted" ? paymentDeadline(start) : null;
+  // Caution bloquée par carte : seulement si le propriétaire l'a choisie et que l'objet se paie en ligne.
+  const hold = online && item.deposit_hold && item.deposit > 0 ? 1 : 0;
+  const depStatus = hold && status === "accepted" ? "card_needed" : "none";
   const stmts = [env.DB.prepare(
-    `INSERT INTO bookings (id, item_id, renter_id, owner_id, start_day, end_day, days, total, discount, fee, deposit, last_minute, status, created_at, updated_at, pay_online, payment_status, payment_due_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-  ).bind(id, item.id, user.id, item.owner_id, start, end, days, q.total, q.discount, q.fee, q.deposit, lastMinute ? 1 : 0, status, now, now, online ? 1 : 0, payStatus, due)];
+    `INSERT INTO bookings (id, item_id, renter_id, owner_id, start_day, end_day, days, total, discount, fee, deposit, last_minute, status, created_at, updated_at, pay_online, payment_status, payment_due_at, deposit_hold, deposit_status)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).bind(id, item.id, user.id, item.owner_id, start, end, days, q.total, q.discount, q.fee, q.deposit, lastMinute ? 1 : 0, status, now, now, online ? 1 : 0, payStatus, due, hold, depStatus)];
   const msg = str(b.message, 1500);
   if (msg) stmts.push(env.DB.prepare("INSERT INTO messages (id, booking_id, sender_id, body, created_at) VALUES (?,?,?,?,?)").bind(uid(10), id, user.id, msg, now));
   await env.DB.batch(stmts);
   await notify(env, { userId: item.owner_id, kind: status === "accepted" ? "accepted" : "request", bookingId: id, actor: user.name.split(" ")[0], item: item.title });
-  return { id, status, payment_status: payStatus, to_pay: q.to_pay };
+  return { id, status, payment_status: payStatus, to_pay: q.to_pay, deposit_status: depStatus };
 }
 
 const LIST = `SELECT b.*, i.title AS item_title, i.photos AS item_photos, i.city AS item_city,
@@ -80,7 +91,7 @@ const LIST = `SELECT b.*, i.title AS item_title, i.photos AS item_photos, i.city
 function shape(b) {
   let photo = null;
   try { photo = JSON.parse(b.item_photos)[0] || null; } catch {}
-  const { item_photos, ...rest } = b;
+  const { item_photos, deposit_pm, deposit_setup_id, deposit_intent, deposit_transfer_id, checkout_id, payment_intent, charge_id, transfer_id, ...rest } = b;
   return { ...rest, item_photo: photo, owner_name: b.owner_name.split(" ")[0], renter_name: b.renter_name.split(" ")[0] };
 }
 
@@ -106,7 +117,7 @@ export async function get(request, env, id) {
   const b = await env.DB.prepare(`${LIST} WHERE b.id = ?2`).bind(user.id, id).first();
   const otherId = role === "owner" ? b.renter_id : b.owner_id;
   // Coordonnées : une fois la réservation acceptée et, si elle se paie en ligne, payée.
-  const confirmed = ["accepted", "completed"].includes(b.status) && b.payment_status !== "due";
+  const confirmed = ["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed";
   const [other, messages, myReview, theirReview] = await Promise.all([
     env.DB.prepare("SELECT id, name, city, phone, email, avatar FROM users WHERE id = ?").bind(otherId).first(),
     env.DB.prepare("SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? ORDER BY created_at").bind(id).all(),
@@ -133,7 +144,7 @@ export async function action(request, env, id) {
     if (a === "decline") { await set("declined"); await tell("declined"); return json({ status: "declined" }); }
     if (!(await isAvailable(env, b.item_id, b.start_day, b.end_day))) fail(409, "unavailable");
     await set("accepted");
-    if (b.pay_online) await env.DB.prepare("UPDATE bookings SET payment_status='due', payment_due_at=? WHERE id=?").bind(paymentDeadline(b.start_day), id).run();
+    if (b.pay_online) await env.DB.prepare("UPDATE bookings SET payment_status='due', payment_due_at=?, deposit_status=CASE WHEN deposit_hold=1 THEN 'card_needed' ELSE deposit_status END WHERE id=?").bind(paymentDeadline(b.start_day), id).run();
     // Les autres demandes sur les mêmes jours ne peuvent plus aboutir.
     await env.DB.prepare("UPDATE bookings SET status='declined', updated_at=? WHERE item_id=? AND status='pending' AND id != ? AND start_day <= ? AND end_day >= ?")
       .bind(now, b.item_id, id, b.end_day, b.start_day).run();
@@ -147,13 +158,16 @@ export async function action(request, env, id) {
     // Déjà payé : remboursement complet (frais compris).
     const refunded = await refundBooking(env, b);
     if (!refunded && b.payment_status === "due") await env.DB.prepare("UPDATE bookings SET payment_status='none' WHERE id=?").bind(id).run();
+    await cancelDeposit(env, b).catch((e) => console.error("deposit cancel", id, e.message));
     await tell("cancelled");
     return json({ status: "cancelled", refunded });
   }
   if (a === "complete") {
     if (b.status !== "accepted" || b.start_day > today()) fail(400, "not_allowed");
     if (b.payment_status === "due") fail(400, "not_paid");
+    if (b.deposit_status === "card_needed") fail(400, "deposit_card_needed");
     await set("completed");
+    await startClaimWindow(env, id);
     if (stripeOn(env) && env.ctx) env.ctx.waitUntil(processTransfers(env).catch((e) => console.error(e)));
     return json({ status: "completed" });
   }

@@ -519,7 +519,7 @@ async function pageItem(id, q) {
         <section class="block"><h2>${t("item.good_to_know")}</h2>
           <dl class="facts">
             <div><dt>${t("item.price")}</dt><dd>${it.price_day ? money(it.price_day) + " " + t("card.day") : t("card.free")}</dd></div>
-            <div><dt>${t("item.deposit")}</dt><dd>${it.deposit ? money(it.deposit) : t("item.none_deposit")}</dd></div>
+            <div><dt>${t("item.deposit")}</dt><dd>${it.deposit ? money(it.deposit) : t("item.none_deposit")}${it.deposit && d.deposit_card ? `<small class="muted">${t("item.deposit_card")}</small>` : ""}</dd></div>
             <div><dt>${t("item.min_days")}</dt><dd>${t("item.days", { n: it.min_days })}</dd></div>
             <div><dt>${t("item.pickup")}</dt><dd>${esc(it.city)} (${esc(it.postal_code)})</dd></div>
           </dl>
@@ -593,7 +593,7 @@ async function pageItem(id, q) {
           ${qd.fee ? `<div><dt>${t("item.fee", { p: qd.fee_percent })} <button type="button" class="info" aria-label="${t("item.fee.why")}" title="${t("item.fee.why")}">${icon("help")}</button></dt><dd>${money(qd.fee)}</dd></div>` : ""}
           <div class="tot"><dt>${t("item.total")}</dt><dd>${qd.to_pay ? money(qd.to_pay) : t("card.free")}</dd></div>
         </dl>
-        ${qd.deposit ? `<p class="small muted dep">${icon("lock")}${t("item.deposit_note", { d: money(qd.deposit) })}</p>` : ""}
+        ${qd.deposit ? `<p class="small muted dep">${icon("lock")}${t(d.deposit_card ? "item.deposit_card_note" : "item.deposit_note", { d: money(qd.deposit) })}</p>` : ""}
         ${r.available ? `<div class="book-actions">
             <button class="btn btn-ink wide" id="booknow">${it.instant_book ? t("item.book") : t("item.ask")}</button>
             <button class="btn btn-line wide" id="tocart">${icon("bag")}${t("cart.add")}</button></div>
@@ -770,6 +770,15 @@ const statusPill = (s) => `<span class="st st-${s}">${t("bk.status." + s)}</span
 const payPill = (b) => ["due", "paid", "transferred", "refunded"].includes(b.payment_status) && (b.payment_status !== "due" || b.status === "accepted")
   ? `<span class="st st-pay-${b.payment_status}">${icon(b.payment_status === "due" ? "clock" : b.payment_status === "refunded" ? "left" : "check")}${t("pay.st." + b.payment_status)}</span>` : "";
 const payDue = (b) => b.status === "accepted" && b.payment_status === "due";
+const cardDue = (b) => b.status === "accepted" && b.payment_status !== "due" && ["card_needed", "failed"].includes(b.deposit_status);
+const DEP_PILL = { card_needed: ["clock", "dep.st.card_needed"], card_saved: ["lock", "dep.st.card_saved"], held: ["lock", "dep.st.held"], failed: ["close", "dep.st.failed"], released: ["check", "dep.st.released"], claimed: ["euro", "dep.st.claimed"] };
+const depPill = (b) => b.deposit_hold && DEP_PILL[b.deposit_status] && (b.status === "accepted" || b.status === "completed")
+  ? `<span class="st st-dep-${b.deposit_status}">${icon(DEP_PILL[b.deposit_status][0])}${t(DEP_PILL[b.deposit_status][1])}</span>` : "";
+async function goCard(id, btn) {
+  if (btn) btn.disabled = true;
+  try { const r = await api(`/api/bookings/${id}/deposit-card`, { method: "POST" }); location.href = r.url; }
+  catch (e) { toast(errText(e), "err"); if (btn) btn.disabled = false; }
+}
 async function goPay(id, btn) {
   if (btn) btn.disabled = true;
   try { const r = await api(`/api/bookings/${id}/pay`, { method: "POST" }); location.href = r.url; }
@@ -779,12 +788,13 @@ function bookingRow(b, role) {
   const other = role === "owner" ? t("bk.with_renter", { n: esc(b.renter_name) }) : t("bk.with_owner", { n: esc(b.owner_name) });
   const acts = role === "owner" && b.status === "pending"
     ? `<button class="btn btn-ink btn-sm" data-act="accept" data-id="${b.id}">${t("bk.accept")}</button><button class="btn btn-ghost btn-sm" data-act="decline" data-id="${b.id}">${t("bk.decline")}</button>`
-    : role === "renter" && payDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("pay.btn.short")}</a>` : "";
+    : role === "renter" && payDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("pay.btn.short")}</a>`
+    : role === "renter" && cardDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("dep.btn.short")}</a>` : "";
   return `<li class="row-item">
     <a class="ri-img" href="#/reservation/${b.id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="" loading="lazy">` : icon("box")}</a>
     <div class="ri-body"><a href="#/reservation/${b.id}"><b>${esc(b.item_title)}</b></a>
       <span class="muted small">${other} · ${b.start_day === b.end_day ? dayFmt(b.start_day) : `${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}`} · ${b.total ? money(b.total + (role === "renter" ? b.fee : 0)) : t("card.free")}</span>
-      <span class="ri-tags">${statusPill(b.status)}${payPill(b)}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
+      <span class="ri-tags">${statusPill(b.status)}${payPill(b)}${depPill(b)}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
     </div>
     <div class="ri-acts">${acts}<a class="btn btn-ghost btn-sm" href="#/reservation/${b.id}">${t("bk.open")}</a></div></li>`;
 }
@@ -931,7 +941,8 @@ async function pageEdit(id) {
   const isNew = id === "nouveau";
   let d = null;
   if (!isNew) { app.innerHTML = `<div class="wrap page">${loading()}</div>`; d = await api(`/api/items/${id}`); if (!d.mine) { location.hash = "#/objet/" + id; return; } }
-  const it = d ? d.item : { title: "", description: "", category: "", city: S.me.city, postal_code: S.me.postal_code, price_day: 500, deposit: 0, min_days: 1, instant_book: false, last_minute: true, auto_promo: 0, discount_3d: 0, discount_7d: 0, status: "active", photos: [] };
+  const it = d ? d.item : { title: "", description: "", category: "", city: S.me.city, postal_code: S.me.postal_code, price_day: 500, deposit: 0, min_days: 1, instant_book: false, last_minute: true, auto_promo: 0, discount_3d: 0, discount_7d: 0, status: "active", photos: [], deposit_hold: false };
+  const po = await api("/api/me/payouts").catch(() => ({ enabled: false }));
   const flash = sessionStorage.getItem("lk_flash"); sessionStorage.removeItem("lk_flash");
   app.innerHTML = `<div class="wrap page edit-page">
     <a class="back" href="#/espace?tab=items">${icon("left")}${t("dash.tab.items")}</a>
@@ -950,6 +961,7 @@ async function pageEdit(id) {
           ${field(t("edit.f.deposit"), `<div class="input-suffix"><input name="deposit" type="number" min="0" max="5000" step="1" value="${it.deposit / 100}" inputmode="decimal"><span>€</span></div>`)}
           ${field(t("edit.f.min"), `<input name="min_days" type="number" min="1" max="30" value="${it.min_days}" inputmode="numeric">`)}
         </div>
+        ${po.enabled ? `<label class="toggle ${po.ready ? "" : "toggle-off"}"><input type="checkbox" name="deposit_hold" ${it.deposit_hold ? "checked" : ""} ${po.ready ? "" : "disabled"}><span class="toggle-ui" aria-hidden="true"></span><span><b>${t("edit.f.dephold")}</b><small>${t("edit.f.dephold.help")}${po.ready ? "" : ` <a href="#/espace?tab=earnings">${t("edit.f.dephold.need")}</a>`}</small></span></label>` : ""}
         <div class="row2">
           ${field(t("edit.f.d3"), `<select name="discount_3d">${[0, 5, 10, 15, 20, 25].map((p) => `<option value="${p}" ${it.discount_3d === p ? "selected" : ""}>${p ? "−" + p + " %" : t("edit.none")}</option>`).join("")}</select>`)}
           ${field(t("edit.f.d7"), `<select name="discount_7d">${[0, 10, 15, 20, 25, 30, 40].map((p) => `<option value="${p}" ${it.discount_7d === p ? "selected" : ""}>${p ? "−" + p + " %" : t("edit.none")}</option>`).join("")}</select>`)}
@@ -1038,6 +1050,41 @@ async function pageEdit(id) {
   drawPromos(d.promos);
 }
 
+// ---------- Caution bloquée par carte ----------
+function depBlock(b, role, o) {
+  if (!b.deposit_hold || !["accepted", "completed"].includes(b.status)) return "";
+  const s = b.deposit_status, amt = money(b.deposit);
+  const when = (iso) => new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  const note = (ic, txt) => `<p class="small pay-note">${icon(ic)}${txt}</p>`;
+  if (role === "renter") {
+    if (cardDue(b)) return `<div class="pay-box"><p class="pay-head"><b>${t(s === "failed" ? "dep.failed.t" : "dep.need.t")}</b><strong>${amt}</strong></p>
+      <p class="small">${t(s === "failed" ? "dep.failed.d" : "dep.need.d")}</p>
+      <button class="btn btn-ink wide" id="cardnow">${icon("lock")}${t(s === "failed" ? "dep.btn.other" : "dep.btn")}</button><p class="small muted center">${t("pay.secure")}</p></div>`;
+    if (s === "card_saved") return note("lock", t("dep.saved.renter", { a: amt }));
+    if (s === "held") return note("lock", t("dep.held.renter", { a: amt }));
+    if (s === "released") return note("check", t("dep.released.renter"));
+    if (s === "claimed") return `<div class="dep-claim">${note("euro", t("dep.claimed.renter", { a: money(b.deposit_claim), d: amt }))}<blockquote>${esc(b.deposit_claim_reason || "")}</blockquote><p class="small muted">${t("dep.claimed.help")}</p></div>`;
+    return "";
+  }
+  if (s === "card_needed") return note("clock", t("dep.need.owner"));
+  if (s === "card_saved") return note("lock", t("dep.saved.owner", { a: amt }));
+  if (s === "failed") return note("close", t("dep.failed.owner", { a: amt }));
+  if (s === "released") return note("check", t("dep.released.owner"));
+  if (s === "claimed") return note("euro", t("dep.claimed.owner", { a: money(b.deposit_claim) }));
+  if (s === "held" && b.status === "accepted") return note("lock", t("dep.held.owner", { a: amt, n: esc(o.name.split(" ")[0]) }));
+  if (s === "held" && b.status === "completed") return `<div class="pay-box dep-decide"><p class="pay-head"><b>${t("dep.decide.t")}</b><strong>${amt}</strong></p>
+    <p class="small">${b.deposit_release_at ? t("dep.decide.d", { d: when(b.deposit_release_at) }) : t("dep.decide.d0")}</p>
+    <button class="btn btn-ink wide" id="dep-release">${icon("check")}${t("dep.release")}</button>
+    <details class="dep-more"><summary>${t("dep.claim.open")}</summary>
+      <form id="dep-claim" class="form">
+        ${field(t("dep.claim.amount", { a: amt }), `<div class="input-suffix"><input name="amount" type="number" min="1" max="${b.deposit / 100}" step="0.01" required inputmode="decimal"><span>€</span></div>`)}
+        ${field(t("dep.claim.reason"), `<textarea name="reason" rows="3" minlength="10" maxlength="1000" required placeholder="${t("dep.claim.reason.ph")}"></textarea>`)}
+        <p class="small muted">${t("dep.claim.help")}</p>
+        <button class="btn btn-danger wide">${t("dep.claim.send")}</button>
+      </form></details></div>`;
+  return "";
+}
+
 // ---------- Réservation ----------
 async function pageBooking(id, q) {
   if (!S.me) { location.hash = "#/connexion?next=/reservation/" + id; return; }
@@ -1047,7 +1094,7 @@ async function pageBooking(id, q) {
   const can = {
     accept: role === "owner" && b.status === "pending",
     cancel: b.status === "accepted" || (b.status === "pending" && role === "renter"),
-    complete: b.status === "accepted" && b.start_day <= d.today && b.payment_status !== "due",
+    complete: b.status === "accepted" && b.start_day <= d.today && b.payment_status !== "due" && b.deposit_status !== "card_needed",
     review: b.status === "completed" && !d.my_review,
   };
   const steps = ["pending", "accepted", "completed"];
@@ -1058,7 +1105,7 @@ async function pageBooking(id, q) {
       <a class="ri-img ri-big" href="#/objet/${b.item_id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="">` : icon("box")}</a>
       <div><h1><a href="#/objet/${b.item_id}">${esc(b.item_title)}</a></h1>
         <p class="muted">${role === "owner" ? t("bk.with_renter", { n: esc(o.name) }) : t("bk.with_owner", { n: esc(o.name) })} · ${esc(b.item_city)}</p>
-        <p class="ri-tags">${statusPill(b.status)}${payPill(b)}${b.last_minute ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}</p></div>
+        <p class="ri-tags">${statusPill(b.status)}${payPill(b)}${depPill(b)}${b.last_minute ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}</p></div>
     </div>
     ${stepIdx >= 0 ? `<ol class="track">${steps.map((s, i) => `<li class="${i <= stepIdx ? "ok" : ""}">${i < stepIdx || s === "completed" && stepIdx === 2 ? icon("check") : `<span>${i + 1}</span>`}<em>${t("bk.step." + s)}</em></li>`).join("")}</ol>` : ""}
     <div class="bk-layout">
@@ -1090,6 +1137,7 @@ async function pageBooking(id, q) {
           ${payDue(b) && role === "renter" ? `<div class="pay-box"><p class="pay-head"><b>${t("pay.due.t")}</b><strong>${money(b.total + b.fee)}</strong></p>
             <p class="small">${t("pay.due.d", { d: new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(b.payment_due_at)) })}</p>
             <button class="btn btn-ink wide" id="paynow">${icon("lock")}${t("pay.btn")}</button><p class="small muted center">${t("pay.secure")}</p></div>` : ""}
+          ${depBlock(b, role, o)}
           ${payDue(b) && role === "owner" ? `<p class="small pay-note">${icon("clock")}${t("pay.wait_owner")}</p>` : ""}
           ${role === "owner" && b.payment_status === "paid" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_paid")}</p>` : ""}
           ${role === "owner" && b.payment_status === "transferred" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_transferred")}</p>` : ""}
@@ -1100,12 +1148,32 @@ async function pageBooking(id, q) {
             ${can.cancel ? `<button class="btn btn-danger" data-act="cancel">${t("bk.cancel")}</button>` : ""}
           </div></section>
         <section class="panel"><h2>${t("bk.contact")}</h2>
-          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone || o.email ? `${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ""}${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}` : `<small class="muted">${t(b.payment_status === "due" ? "bk.contact.after_pay" : "bk.contact.hidden")}</small>`}</div></div>
+          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone || o.email ? `${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ""}${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}` : `<small class="muted">${t(b.payment_status === "due" ? "bk.contact.after_pay" : b.deposit_status === "card_needed" ? "bk.contact.after_card" : "bk.contact.hidden")}</small>`}</div></div>
           <p class="small muted tip">${icon("shield")}${t("footer.safety")}</p></section>
       </aside>
     </div></div>`;
   const thread = $("#thread"); thread.scrollTop = thread.scrollHeight;
   const pn = $("#paynow"); if (pn) pn.onclick = () => goPay(id, pn);
+  const cn = $("#cardnow"); if (cn) cn.onclick = () => goCard(id, cn);
+  const rel = $("#dep-release"), clf = $("#dep-claim");
+  if (rel) rel.onclick = async () => {
+    if (!confirm(t("dep.release.confirm"))) return;
+    rel.disabled = true;
+    try { await api(`/api/bookings/${id}/deposit`, { method: "POST", json: { action: "release" } }); toast(t("dep.released.done")); pageBooking(id); }
+    catch (e) { toast(errText(e), "err"); rel.disabled = false; }
+  };
+  if (clf) clf.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = formData(clf);
+    if (!confirm(t("dep.claim.confirm", { a: money(Math.round(Number(v.amount) * 100)) }))) return;
+    try { await api(`/api/bookings/${id}/deposit`, { method: "POST", json: { action: "claim", amount: v.amount, reason: v.reason } }); toast(t("dep.claimed.done")); pageBooking(id); }
+    catch (err) { toast(errText(err), "err"); }
+  };
+  if (q && q.get("caution")) {
+    history.replaceState(null, "", "#/reservation/" + id);
+    toast(t("dep.back"));
+    if (b.deposit_status === "card_needed" || b.deposit_status === "failed") setTimeout(() => { if (location.hash === "#/reservation/" + id) pageBooking(id, null); }, 3000);
+  }
   if (q && q.get("paye")) {
     history.replaceState(null, "", "#/reservation/" + id);
     toast(t("pay.back"));
