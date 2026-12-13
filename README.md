@@ -158,3 +158,7 @@ Après une mise à jour qui ajoute une migration (dossier `migrations/`), relanc
 - Recherche par distance (« à moins de 10 km ») avec les coordonnées des communes.
 - Conditions générales, vie privée (RGPD) et assurance : à faire valider avant
   l'ouverture au public.
+
+## Démo dans le navigateur
+
+`npm run demo` construit `demo/dist/` : le vrai worker et le vrai site tournent entièrement dans le navigateur (base sql.js, paiements Stripe simulés, données fictives gardées dans le navigateur du visiteur). Servir le dossier avec n'importe quel serveur statique.
