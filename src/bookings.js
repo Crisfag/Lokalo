@@ -1,5 +1,6 @@
 // Réservations : à l'avance ou en dernière minute, validation, messages, avis.
-import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, quote, feePercent } from "./util.js";
+import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, quote } from "./util.js";
+import { ownerOnline, onlinePercent, paymentDeadline, refundBooking, processTransfers, stripeOn } from "./stripe.js";
 import { notify } from "./notify.js";
 import { requireUser } from "./auth.js";
 import { isAvailable, promosOf } from "./items.js";
@@ -8,10 +9,13 @@ import { isAvailable, promosOf } from "./items.js";
 async function housekeeping(env) {
   const t = today();
   await env.DB.batch([
+    env.DB.prepare("UPDATE bookings SET status='expired', updated_at=? WHERE status='accepted' AND payment_status='due' AND payment_due_at < ?").bind(nowIso(), nowIso()),
     env.DB.prepare("UPDATE bookings SET status='completed', updated_at=? WHERE status='accepted' AND end_day < ?").bind(nowIso(), t),
     env.DB.prepare("UPDATE bookings SET status='expired', updated_at=? WHERE status='pending' AND start_day < ?").bind(nowIso(), t),
   ]);
+  if (stripeOn(env) && env.ctx) env.ctx.waitUntil(processTransfers(env).catch((e) => console.error(e)));
 }
+export { housekeeping };
 
 export async function create(request, env) {
   const user = await requireUser(request, env);
@@ -50,18 +54,22 @@ async function createOne(env, user, b) {
     .bind(item.id, user.id, end, start).first();
   if (dup) fail(409, "already_requested");
 
-  const q = quote(item, start, end, await promosOf(env, item.id), feePercent(env));
+  const online = (await ownerOnline(env, item.owner_id)) && item.price_day > 0;
+  const q = quote(item, start, end, await promosOf(env, item.id), onlinePercent(env, online));
   const id = uid(10), now = nowIso();
   const status = item.instant_book ? "accepted" : "pending";
+  // Paiement en ligne : à régler dès que la réservation est acceptée.
+  const payStatus = online ? (status === "accepted" ? "due" : "none") : "none";
+  const due = online && status === "accepted" ? paymentDeadline(start) : null;
   const stmts = [env.DB.prepare(
-    `INSERT INTO bookings (id, item_id, renter_id, owner_id, start_day, end_day, days, total, discount, fee, deposit, last_minute, status, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-  ).bind(id, item.id, user.id, item.owner_id, start, end, days, q.total, q.discount, q.fee, q.deposit, lastMinute ? 1 : 0, status, now, now)];
+    `INSERT INTO bookings (id, item_id, renter_id, owner_id, start_day, end_day, days, total, discount, fee, deposit, last_minute, status, created_at, updated_at, pay_online, payment_status, payment_due_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).bind(id, item.id, user.id, item.owner_id, start, end, days, q.total, q.discount, q.fee, q.deposit, lastMinute ? 1 : 0, status, now, now, online ? 1 : 0, payStatus, due)];
   const msg = str(b.message, 1500);
   if (msg) stmts.push(env.DB.prepare("INSERT INTO messages (id, booking_id, sender_id, body, created_at) VALUES (?,?,?,?,?)").bind(uid(10), id, user.id, msg, now));
   await env.DB.batch(stmts);
   await notify(env, { userId: item.owner_id, kind: status === "accepted" ? "accepted" : "request", bookingId: id, actor: user.name.split(" ")[0], item: item.title });
-  return { id, status };
+  return { id, status, payment_status: payStatus, to_pay: q.to_pay };
 }
 
 const LIST = `SELECT b.*, i.title AS item_title, i.photos AS item_photos, i.city AS item_city,
@@ -97,7 +105,8 @@ export async function get(request, env, id) {
   const { user, role } = await participant(request, env, id);
   const b = await env.DB.prepare(`${LIST} WHERE b.id = ?2`).bind(user.id, id).first();
   const otherId = role === "owner" ? b.renter_id : b.owner_id;
-  const confirmed = ["accepted", "completed"].includes(b.status);
+  // Coordonnées : une fois la réservation acceptée et, si elle se paie en ligne, payée.
+  const confirmed = ["accepted", "completed"].includes(b.status) && b.payment_status !== "due";
   const [other, messages, myReview, theirReview] = await Promise.all([
     env.DB.prepare("SELECT id, name, city, phone, email, avatar FROM users WHERE id = ?").bind(otherId).first(),
     env.DB.prepare("SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? ORDER BY created_at").bind(id).all(),
@@ -124,6 +133,7 @@ export async function action(request, env, id) {
     if (a === "decline") { await set("declined"); await tell("declined"); return json({ status: "declined" }); }
     if (!(await isAvailable(env, b.item_id, b.start_day, b.end_day))) fail(409, "unavailable");
     await set("accepted");
+    if (b.pay_online) await env.DB.prepare("UPDATE bookings SET payment_status='due', payment_due_at=? WHERE id=?").bind(paymentDeadline(b.start_day), id).run();
     // Les autres demandes sur les mêmes jours ne peuvent plus aboutir.
     await env.DB.prepare("UPDATE bookings SET status='declined', updated_at=? WHERE item_id=? AND status='pending' AND id != ? AND start_day <= ? AND end_day >= ?")
       .bind(now, b.item_id, id, b.end_day, b.start_day).run();
@@ -134,12 +144,17 @@ export async function action(request, env, id) {
     if (!["pending", "accepted"].includes(b.status)) fail(400, "not_allowed");
     if (b.status === "pending" && role !== "renter") fail(400, "not_allowed");
     await set("cancelled");
+    // Déjà payé : remboursement complet (frais compris).
+    const refunded = await refundBooking(env, b);
+    if (!refunded && b.payment_status === "due") await env.DB.prepare("UPDATE bookings SET payment_status='none' WHERE id=?").bind(id).run();
     await tell("cancelled");
-    return json({ status: "cancelled" });
+    return json({ status: "cancelled", refunded });
   }
   if (a === "complete") {
     if (b.status !== "accepted" || b.start_day > today()) fail(400, "not_allowed");
+    if (b.payment_status === "due") fail(400, "not_paid");
     await set("completed");
+    if (stripeOn(env) && env.ctx) env.ctx.waitUntil(processTransfers(env).catch((e) => console.error(e)));
     return json({ status: "completed" });
   }
   fail(400, "bad_action");

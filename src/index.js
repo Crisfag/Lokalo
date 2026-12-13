@@ -3,6 +3,7 @@ import { json, HttpError } from "./util.js";
 import * as auth from "./auth.js";
 import * as items from "./items.js";
 import * as bookings from "./bookings.js";
+import * as pay from "./stripe.js";
 
 const routes = [
   ["POST", /^\/api\/auth\/signup$/, auth.signup],
@@ -22,6 +23,11 @@ const routes = [
   ["DELETE", /^\/api\/favorites\/([a-z0-9]+)$/, items.setFavorite],
   ["GET", /^\/api\/inbox$/, bookings.inbox],
   ["POST", /^\/api\/bookings\/batch$/, bookings.batch],
+  ["GET", /^\/api\/me\/payouts$/, pay.payoutStatus],
+  ["POST", /^\/api\/me\/payouts$/, pay.startOnboarding],
+  ["POST", /^\/api\/me\/payouts\/dashboard$/, pay.payoutDashboard],
+  ["POST", /^\/api\/bookings\/([a-z0-9]+)\/pay$/, pay.pay],
+  ["POST", /^\/api\/stripe\/webhook$/, pay.webhook],
 
   ["GET", /^\/api\/items$/, items.search],
   ["GET", /^\/api\/deals$/, items.deals],
@@ -65,6 +71,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith("/photos/")) return items.servePhoto(env, decodeURIComponent(path.slice(8)));
+    if (path === "/stripe/retour") return pay.backFromStripe(url);
     if (!path.startsWith("/api/")) return withHeaders(await env.ASSETS.fetch(request), SECURITY);
 
     // Les écritures doivent venir du site lui-même.
@@ -84,5 +91,11 @@ export default {
       }
     }
     return json({ error: "not_found" }, 404);
+  },
+
+  // Toutes les heures : locations terminées, demandes expirées, virements aux propriétaires.
+  async scheduled(event, env0, ctx) {
+    const env = { ...env0, ctx };
+    ctx.waitUntil(bookings.housekeeping(env).then(() => pay.processTransfers(env)));
   },
 };

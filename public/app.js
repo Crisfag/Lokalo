@@ -510,6 +510,7 @@ async function pageItem(id, q) {
         </section>
         <ul class="perks">
           <li>${icon(it.instant_book ? "bolt" : "check")}<div><b>${t(it.instant_book ? "item.instant" : "item.request")}</b><small>${t(it.instant_book ? "item.instant.d" : "item.request.d")}</small></div></li>
+          <li>${icon(d.pay_online ? "lock" : "euro")}<div><b>${t(d.pay_online ? "item.pay_online" : "item.pay_hand")}</b><small>${t(d.pay_online ? "item.pay_online.d" : "item.pay_hand.d")}</small></div></li>
           ${it.last_minute ? `<li>${icon("clock")}<div><b>${t("item.lastminute")}</b><small>${t("item.lastminute.d")}</small></div></li>` : ""}
           ${it.auto_promo ? `<li>${icon("tag")}<div><b>${t("item.autopromo", { p: it.auto_promo })}</b><small>${t("item.autopromo.d")}</small></div></li>` : ""}
           ${it.discount_3d || it.discount_7d ? `<li>${icon("calendar")}<div><b>${t("item.long")}</b><small>${[it.discount_3d ? t("item.long3", { p: it.discount_3d }) : "", it.discount_7d ? t("item.long7", { p: it.discount_7d }) : ""].filter(Boolean).join(" · ")}</small></div></li>` : ""}
@@ -596,7 +597,7 @@ async function pageItem(id, q) {
         ${r.available ? `<div class="book-actions">
             <button class="btn btn-ink wide" id="booknow">${it.instant_book ? t("item.book") : t("item.ask")}</button>
             <button class="btn btn-line wide" id="tocart">${icon("bag")}${t("cart.add")}</button></div>
-          <p class="small muted center">${t(it.instant_book ? "item.after_instant" : "item.after_request")}</p>`
+          <p class="small muted center">${t((it.instant_book ? "item.after_instant" : "item.after_request") + (d.pay_online && qd.to_pay ? "_pay" : ""))}</p>`
         : `<p class="err">${t("item.unavailable")}</p>`}`;
       const line = { item_id: id, title: it.title, photo: photos[0] || null, category: it.category, city: it.city, start: sel.a, end, price_day: it.price_day, instant: it.instant_book };
       const tc = $("#tocart");
@@ -674,6 +675,8 @@ async function pageCart(q) {
     try {
       const r = await api("/api/bookings/batch", { method: "POST", json: { lines } });
       const ok = r.results.filter((x) => x.id);
+      const titles = Object.fromEntries(S.cart.map((l) => [l.item_id, l.title]));
+      const due = ok.filter((x) => x.payment_status === "due");
       const sent = new Set(ok.map((x) => x.item_id));
       S.cart = S.cart.filter((l) => !sent.has(l.item_id)); saveCart();
       await refreshMe(); header();
@@ -682,8 +685,10 @@ async function pageCart(q) {
         ${illo("party", "done-illo")}<h1>${t(ok.length ? "cart.done.t" : "cart.fail.t")}</h1>
         <p class="lead">${t("cart.done", { n: ok.length })}</p>
         ${bad.length ? `<p class="err">${bad.map((x) => errText({ message: x.error })).join(" · ")}</p>` : ""}
+        ${due.length ? `<section class="pay-box"><h2>${icon("lock")}${t("pay.cart.t")}</h2><p class="small">${t("pay.cart.d")}</p><ul class="pay-list">${due.map((x) => `<li><span>${esc(titles[x.item_id] || "")}</span><b>${money(x.to_pay)}</b><button class="btn btn-ink btn-sm" data-pay="${x.id}">${t("pay.btn.short")}</button></li>`).join("")}</ul></section>` : ""}
         <div class="row-btns center-btns">${ok.length === 1 ? `<a class="btn btn-ink" href="#/reservation/${ok[0].id}">${t("cart.see_one")}</a>` : ""}<a class="btn ${ok.length === 1 ? "btn-line" : "btn-ink"}" href="#/espace?tab=rentals">${t("cart.see_all")}</a></div>
       </div></div>`;
+      $$("[data-pay]").forEach((pb) => pb.onclick = () => goPay(pb.dataset.pay, pb));
     } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
   };
 }
@@ -762,15 +767,24 @@ function pageReset(q) {
 // ---------- Espace personnel ----------
 const TABS = [["overview", "home"], ["items", "box"], ["requests", "inbox"], ["rentals", "calendar"], ["messages", "chat"], ["favorites", "heart"], ["earnings", "euro"], ["settings", "settings"]];
 const statusPill = (s) => `<span class="st st-${s}">${t("bk.status." + s)}</span>`;
+const payPill = (b) => ["due", "paid", "transferred", "refunded"].includes(b.payment_status) && (b.payment_status !== "due" || b.status === "accepted")
+  ? `<span class="st st-pay-${b.payment_status}">${icon(b.payment_status === "due" ? "clock" : b.payment_status === "refunded" ? "left" : "check")}${t("pay.st." + b.payment_status)}</span>` : "";
+const payDue = (b) => b.status === "accepted" && b.payment_status === "due";
+async function goPay(id, btn) {
+  if (btn) btn.disabled = true;
+  try { const r = await api(`/api/bookings/${id}/pay`, { method: "POST" }); location.href = r.url; }
+  catch (e) { toast(errText(e), "err"); if (btn) btn.disabled = false; }
+}
 function bookingRow(b, role) {
   const other = role === "owner" ? t("bk.with_renter", { n: esc(b.renter_name) }) : t("bk.with_owner", { n: esc(b.owner_name) });
   const acts = role === "owner" && b.status === "pending"
-    ? `<button class="btn btn-ink btn-sm" data-act="accept" data-id="${b.id}">${t("bk.accept")}</button><button class="btn btn-ghost btn-sm" data-act="decline" data-id="${b.id}">${t("bk.decline")}</button>` : "";
+    ? `<button class="btn btn-ink btn-sm" data-act="accept" data-id="${b.id}">${t("bk.accept")}</button><button class="btn btn-ghost btn-sm" data-act="decline" data-id="${b.id}">${t("bk.decline")}</button>`
+    : role === "renter" && payDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("pay.btn.short")}</a>` : "";
   return `<li class="row-item">
     <a class="ri-img" href="#/reservation/${b.id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="" loading="lazy">` : icon("box")}</a>
     <div class="ri-body"><a href="#/reservation/${b.id}"><b>${esc(b.item_title)}</b></a>
       <span class="muted small">${other} · ${b.start_day === b.end_day ? dayFmt(b.start_day) : `${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}`} · ${b.total ? money(b.total + (role === "renter" ? b.fee : 0)) : t("card.free")}</span>
-      <span class="ri-tags">${statusPill(b.status)}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
+      <span class="ri-tags">${statusPill(b.status)}${payPill(b)}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
     </div>
     <div class="ri-acts">${acts}<a class="btn btn-ghost btn-sm" href="#/reservation/${b.id}">${t("bk.open")}</a></div></li>`;
 }
@@ -850,16 +864,24 @@ async function pageSpace(q) {
     el.innerHTML = H(t("dash.tab.favorites"), viewSwitch()) + `<div id="fv">${r.items.length ? grid(r.items, S.view) : empty(t("fav.none.t"), t("fav.none"), `<a class="btn btn-ink" href="#/explorer">${t("nav.explore")}</a>`, "heart")}</div>`;
     $$("[data-view]").forEach((b) => b.onclick = () => { S.view = b.dataset.view; store.set("lk_view", S.view); $$("[data-view]").forEach((x) => x.classList.toggle("on", x === b)); const g = $("#fv .grid"); if (g) g.className = "grid grid-" + S.view; });
   } else if (tab === "earnings") {
-    const r = await api("/api/bookings?role=owner");
+    const [r, po] = await Promise.all([api("/api/bookings?role=owner"), api("/api/me/payouts").catch(() => ({ enabled: false }))]);
     const rows = r.bookings.filter((b) => ["completed", "accepted"].includes(b.status));
     const done = rows.filter((b) => b.status === "completed").reduce((s, b) => s + b.total, 0);
     const soon = rows.filter((b) => b.status === "accepted").reduce((s, b) => s + b.total, 0);
     const byMonth = {};
     rows.filter((b) => b.status === "completed").forEach((b) => { const m = b.end_day.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + b.total; });
-    el.innerHTML = H(t("dash.tab.earnings")) + `<div class="money-row"><div><small>${t("earn.done")}</small><b>${money(done)}</b></div><div><small>${t("earn.soon")}</small><b>${money(soon)}</b></div></div>
+    const poState = !po.enabled ? "off" : po.ready ? "ready" : po.account ? "pending" : "none";
+    const poPanel = `<section class="panel payouts payouts-${poState}"><div class="panel-head">${icon(poState === "ready" ? "check" : poState === "off" ? "euro" : "lock")}<div>
+        <h2>${t("po." + poState + ".t")}</h2><p>${t("po." + poState + ".d", { p: po.fee_percent || 0 })}</p></div></div>
+        ${poState === "none" ? `<button class="btn btn-ink" id="po-go">${t("po.start")}</button>` : poState === "pending" ? `<button class="btn btn-ink" id="po-go">${t("po.finish")}</button>` : poState === "ready" ? `<button class="btn btn-line" id="po-dash">${t("po.dashboard")} ${icon("arrow")}</button>` : ""}
+      </section>`;
+    el.innerHTML = H(t("dash.tab.earnings")) + poPanel + `<div class="money-row"><div><small>${t("earn.done")}</small><b>${money(done)}</b></div><div><small>${t("earn.soon")}</small><b>${money(soon)}</b></div></div>
       ${Object.keys(byMonth).length ? `<section class="panel"><h2>${t("earn.by_month")}</h2><ul class="months">${Object.entries(byMonth).sort().reverse().map(([m, v]) => `<li><span>${monthFmt(m + "-01")}</span><span class="bar" style="--w:${Math.round(v / Math.max(...Object.values(byMonth)) * 100)}%"></span><b>${money(v)}</b></li>`).join("")}</ul></section>` : ""}
-      <section class="panel"><h2>${t("earn.detail")}</h2>${rows.length ? `<table class="tbl"><thead><tr><th>${t("earn.item")}</th><th>${t("earn.dates")}</th><th>${t("earn.renter")}</th><th>${t("earn.status")}</th><th class="num">${t("earn.amount")}</th></tr></thead><tbody>${rows.map((b) => `<tr><td><a href="#/reservation/${b.id}">${esc(b.item_title)}</a></td><td>${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}</td><td>${esc(b.renter_name)}</td><td>${statusPill(b.status)}</td><td class="num">${money(b.total)}</td></tr>`).join("")}</tbody></table>` : hint(t("earn.none"), "moving", `<a class="more-link" href="#/espace/objet/nouveau">${t("dash.add")} ${icon("arrow")}</a>`)}</section>
+      <section class="panel"><h2>${t("earn.detail")}</h2>${rows.length ? `<table class="tbl"><thead><tr><th>${t("earn.item")}</th><th>${t("earn.dates")}</th><th>${t("earn.renter")}</th><th>${t("earn.status")}</th><th class="num">${t("earn.amount")}</th></tr></thead><tbody>${rows.map((b) => `<tr><td><a href="#/reservation/${b.id}">${esc(b.item_title)}</a></td><td>${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}</td><td>${esc(b.renter_name)}</td><td><span class="tags">${statusPill(b.status)}${payPill(b)}</span></td><td class="num">${money(b.total)}</td></tr>`).join("")}</tbody></table>` : hint(t("earn.none"), "moving", `<a class="more-link" href="#/espace/objet/nouveau">${t("dash.add")} ${icon("arrow")}</a>`)}</section>
       <p class="small muted">${t("earn.note")}</p>`;
+    const go = $("#po-go", el), pd = $("#po-dash", el);
+    if (go) go.onclick = async () => { go.disabled = true; try { const x = await api("/api/me/payouts", { method: "POST" }); location.href = x.url; } catch (e) { toast(errText(e), "err"); go.disabled = false; } };
+    if (pd) pd.onclick = async () => { pd.disabled = true; try { const x = await api("/api/me/payouts/dashboard", { method: "POST" }); window.open(x.url, "_blank", "noopener"); } catch (e) { toast(errText(e), "err"); } pd.disabled = false; };
   } else {
     const u = S.me;
     el.innerHTML = H(t("dash.tab.settings")) + `
@@ -1017,7 +1039,7 @@ async function pageEdit(id) {
 }
 
 // ---------- Réservation ----------
-async function pageBooking(id) {
+async function pageBooking(id, q) {
   if (!S.me) { location.hash = "#/connexion?next=/reservation/" + id; return; }
   app.innerHTML = `<div class="wrap page">${loading()}</div>`;
   const d = await api(`/api/bookings/${id}`);
@@ -1025,7 +1047,7 @@ async function pageBooking(id) {
   const can = {
     accept: role === "owner" && b.status === "pending",
     cancel: b.status === "accepted" || (b.status === "pending" && role === "renter"),
-    complete: b.status === "accepted" && b.start_day <= d.today,
+    complete: b.status === "accepted" && b.start_day <= d.today && b.payment_status !== "due",
     review: b.status === "completed" && !d.my_review,
   };
   const steps = ["pending", "accepted", "completed"];
@@ -1036,7 +1058,7 @@ async function pageBooking(id) {
       <a class="ri-img ri-big" href="#/objet/${b.item_id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="">` : icon("box")}</a>
       <div><h1><a href="#/objet/${b.item_id}">${esc(b.item_title)}</a></h1>
         <p class="muted">${role === "owner" ? t("bk.with_renter", { n: esc(o.name) }) : t("bk.with_owner", { n: esc(o.name) })} · ${esc(b.item_city)}</p>
-        <p class="ri-tags">${statusPill(b.status)}${b.last_minute ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}</p></div>
+        <p class="ri-tags">${statusPill(b.status)}${payPill(b)}${b.last_minute ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}</p></div>
     </div>
     ${stepIdx >= 0 ? `<ol class="track">${steps.map((s, i) => `<li class="${i <= stepIdx ? "ok" : ""}">${i < stepIdx || s === "completed" && stepIdx === 2 ? icon("check") : `<span>${i + 1}</span>`}<em>${t("bk.step." + s)}</em></li>`).join("")}</ol>` : ""}
     <div class="bk-layout">
@@ -1065,17 +1087,30 @@ async function pageBooking(id) {
             <div class="tot"><dt>${role === "owner" ? t("bk.you_get") : t("item.total")}</dt><dd>${money(b.total + (role === "renter" ? b.fee : 0))}</dd></div>
             ${b.deposit ? `<div><dt>${t("item.deposit")}</dt><dd>${money(b.deposit)}</dd></div>` : ""}
           </dl>
+          ${payDue(b) && role === "renter" ? `<div class="pay-box"><p class="pay-head"><b>${t("pay.due.t")}</b><strong>${money(b.total + b.fee)}</strong></p>
+            <p class="small">${t("pay.due.d", { d: new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(b.payment_due_at)) })}</p>
+            <button class="btn btn-ink wide" id="paynow">${icon("lock")}${t("pay.btn")}</button><p class="small muted center">${t("pay.secure")}</p></div>` : ""}
+          ${payDue(b) && role === "owner" ? `<p class="small pay-note">${icon("clock")}${t("pay.wait_owner")}</p>` : ""}
+          ${role === "owner" && b.payment_status === "paid" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_paid")}</p>` : ""}
+          ${role === "owner" && b.payment_status === "transferred" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_transferred")}</p>` : ""}
+          ${b.payment_status === "refunded" ? `<p class="small pay-note">${icon("left")}${t(role === "renter" ? "pay.refunded_renter" : "pay.refunded_owner")}</p>` : ""}
           <div class="row-btns col">
             ${can.accept ? `<button class="btn btn-ink" data-act="accept">${t("bk.accept")}</button><button class="btn btn-ghost" data-act="decline">${t("bk.decline")}</button>` : ""}
             ${can.complete ? `<button class="btn btn-ink" data-act="complete">${t("bk.complete")}</button>` : ""}
             ${can.cancel ? `<button class="btn btn-danger" data-act="cancel">${t("bk.cancel")}</button>` : ""}
           </div></section>
         <section class="panel"><h2>${t("bk.contact")}</h2>
-          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone || o.email ? `${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ""}${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}` : `<small class="muted">${t("bk.contact.hidden")}</small>`}</div></div>
+          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone || o.email ? `${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ""}${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}` : `<small class="muted">${t(b.payment_status === "due" ? "bk.contact.after_pay" : "bk.contact.hidden")}</small>`}</div></div>
           <p class="small muted tip">${icon("shield")}${t("footer.safety")}</p></section>
       </aside>
     </div></div>`;
   const thread = $("#thread"); thread.scrollTop = thread.scrollHeight;
+  const pn = $("#paynow"); if (pn) pn.onclick = () => goPay(id, pn);
+  if (q && q.get("paye")) {
+    history.replaceState(null, "", "#/reservation/" + id);
+    toast(t("pay.back"));
+    if (payDue(b)) setTimeout(() => { if (location.hash === "#/reservation/" + id) pageBooking(id, null); }, 3000);
+  }
   const ta = $("#mf textarea");
   ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; });
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#mf").requestSubmit(); } });
@@ -1136,7 +1171,7 @@ async function route() {
     else if (p[0] === "aide") pageHelp();
     else if (p[0] === "espace" && p[1] === "objet" && p[2]) await pageEdit(p[2]);
     else if (p[0] === "espace") await pageSpace(q);
-    else if (p[0] === "reservation" && p[1]) await pageBooking(p[1]);
+    else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);
     else throw Object.assign(new Error("not_found"), { status: 404 });
   } catch (e) {
     if (e.status === 401) return;

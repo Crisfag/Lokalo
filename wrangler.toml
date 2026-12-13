@@ -9,14 +9,23 @@ directory = "./public"
 binding = "ASSETS"
 
 [vars]
-# Frais de service ajoutés au prix payé par le locataire (en %). Laisser à 0 tant
-# que le paiement en ligne n'est pas branché : sur place, ils ne seraient pas encaissés.
-FEE_PERCENT = "0"
+# Frais de service ajoutés au prix payé par le locataire (en %). Ils ne s'appliquent
+# qu'aux réservations payées en ligne (propriétaire inscrit aux virements Stripe) ;
+# un paiement en main propre n'a jamais de frais.
+FEE_PERCENT = "7"
+# Paiement en ligne (Stripe : carte et Bancontact). Les clés se mettent en secret :
+#   npx wrangler secret put STRIPE_SECRET_KEY
+#   npx wrangler secret put STRIPE_WEBHOOK_SECRET
+# Sans STRIPE_SECRET_KEY, le site reste en paiement de la main à la main.
 # Adresse publique du site (liens dans les e-mails).
 PUBLIC_ORIGIN = ""
 # E-mails (Resend) : EMAIL_FROM ici, la clé en secret :
 #   npx wrangler secret put RESEND_API_KEY
 EMAIL_FROM = ""
+
+# Toutes les heures : locations terminées et virements aux propriétaires.
+[triggers]
+crons = ["17 * * * *"]
 
 [[d1_databases]]
 binding = "DB"

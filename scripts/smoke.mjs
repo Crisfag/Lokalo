@@ -131,6 +131,80 @@ const cart = await carl("/api/bookings/batch", { method: "POST", json: { lines: 
 ] } });
 check(cart.data.results.filter((r) => r.id).length === 2 && cart.data.results[2].error === "unavailable", "panier : 2 demandes envoyées, 1 refusée");
 
+// Paiement en ligne (serveur lancé avec le faux Stripe : voir scripts/stripe-mock.mjs).
+const MOCK = process.env.STRIPE_MOCK || "http://127.0.0.1:12111";
+const WHSEC = process.env.STRIPE_WEBHOOK_SECRET || "whsec_local";
+const { createHmac } = await import("node:crypto");
+const hook = async (type, object) => {
+  const body = JSON.stringify({ id: "evt_" + Math.random().toString(36).slice(2), type, data: { object } });
+  const ts = Math.floor(Date.now() / 1000);
+  const sig = createHmac("sha256", WHSEC).update(`${ts}.${body}`).digest("hex");
+  return fetch(BASE + "/api/stripe/webhook", { method: "POST", headers: { "content-type": "application/json", "stripe-signature": `t=${ts},v1=${sig}` }, body });
+};
+const mock = async (path, method = "GET") => (await fetch(MOCK + path, { method, headers: { authorization: "Bearer sk_test_local" } })).json();
+const po0 = (await anne("/api/me/payouts")).data;
+if (!po0.enabled) console.log("(paiement en ligne non configuré : tests Stripe sautés)");
+else {
+  const dina = client(), eric = client();
+  await dina("/api/auth/signup", { method: "POST", json: { email: `dina.${stamp}@exemple.be`, password: "motdepasse1", name: "Dina Lambert", city: "Liège", postal_code: "4000" } });
+  await dina("/api/me", { method: "PUT", json: { name: "Dina Lambert", city: "Liège", postal_code: "4000", phone: "0499 11 22 33", lang: "fr" } });
+  await eric("/api/auth/signup", { method: "POST", json: { email: `eric.${stamp}@exemple.be`, password: "motdepasse1", name: "Éric Martin", city: "Liège", postal_code: "4020" } });
+  const it = (await dina("/api/items", { method: "POST", json: { title: "Scie sauteuse Bosch", category: "diy", price_day: 10, deposit: 30, city: "Liège", postal_code: "4000", instant_book: true, last_minute: true } })).data.id;
+  const it2 = (await dina("/api/items", { method: "POST", json: { title: "Ponceuse orbitale", category: "diy", price_day: 9, city: "Liège", postal_code: "4000" } })).data.id;
+  check((await eric(`/api/items/${it}`)).data.pay_online === false, "sans compte de virement : paiement en main propre, sans frais");
+  check((await dina("/api/me/payouts")).data.account === false, "virements pas encore activés");
+  const on = await dina("/api/me/payouts", { method: "POST", json: {} });
+  check(on.status === 200 && on.data.url.startsWith("https://connect.stripe.test/"), "lien d'inscription Stripe");
+  const acct = (await mock("/_calls")).filter((c) => c.path === "/v1/accounts").pop();
+  check(acct.params.country === "BE" && acct.params["capabilities[transfers][requested]"] === "true" && acct.idem.startsWith("account-"), "compte Express belge créé");
+  check((await dina("/api/me/payouts", { method: "POST", json: {} })).status === 200 && (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST" && c.params.email === acct.params.email).length === 1, "pas de second compte");
+  const st1 = (await dina("/api/me/payouts")).data;
+  check(st1.account && !st1.ready, "inscription en cours");
+  check((await hook("account.updated", { id: acct.res.id, payouts_enabled: true, capabilities: { transfers: "active" } }).then((r) => r.status)) === 200, "webhook account.updated accepté");
+  check((await dina("/api/me/payouts")).data.ready === true, "virements actifs");
+  check((await fetch(BASE + "/api/stripe/webhook", { method: "POST", headers: { "stripe-signature": "t=1,v1=00" }, body: "{}" })).status === 400, "webhook mal signé refusé");
+
+  const d1 = (await eric(`/api/items/${it}`)).data;
+  check(d1.pay_online === true && d1.fee_percent === 7, "paiement en ligne proposé, frais 7 %");
+  const k1 = await eric("/api/bookings", { method: "POST", json: { item_id: it, start_day: T, end_day: T } });
+  check(k1.data.status === "accepted" && k1.data.payment_status === "due" && k1.data.to_pay === 1070, "réservation immédiate : 10,70 € à payer");
+  const v1 = (await eric(`/api/bookings/${k1.data.id}`)).data;
+  check(v1.other.phone === null && v1.booking.payment_due_at, "coordonnées masquées tant que ce n'est pas payé, échéance fixée");
+  check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.error === "not_paid", "pas de clôture sans paiement");
+  check((await dina(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} })).status === 404, "seul le locataire paie");
+  const p1 = await eric(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} });
+  check(p1.status === 200 && p1.data.url.startsWith("https://checkout.stripe.test/"), "page de paiement Stripe");
+  const cs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.method === "POST").pop();
+  check(cs.params["payment_method_types[0]"] === "bancontact" && cs.params["payment_method_types[1]"] === "card" && cs.params["line_items[0][price_data][unit_amount]"] === "1070" && cs.params["line_items[0][price_data][currency]"] === "eur", "Bancontact + carte, 10,70 € en euros");
+  check((await eric(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} })).data.url === p1.data.url, "page de paiement ouverte réutilisée");
+  check((await hook("checkout.session.completed", { ...cs.res, payment_status: "paid", status: "complete" })).status === 200, "webhook paiement reçu");
+  const v2 = (await eric(`/api/bookings/${k1.data.id}`)).data;
+  check(v2.booking.payment_status === "paid" && v2.other.phone === "0499 11 22 33", "payé : coordonnées visibles");
+  check((await dina("/api/notifications")).data.notifications.some((x) => x.kind === "paid"), "Dina prévenue du paiement");
+  check((await eric(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} })).status === 400, "pas de double paiement");
+  check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
+  await new Promise((r) => setTimeout(r, 400));
+  const tr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === k1.data.id);
+  check(tr.length === 1 && tr[0].params.amount === "1000" && tr[0].params.destination === acct.res.id && tr[0].params.source_transaction.startsWith("ch_"), "10 € virés à Dina, Lokalo garde 0,70 €");
+  check((await dina(`/api/bookings/${k1.data.id}`)).data.booking.payment_status === "transferred", "statut : viré");
+
+  // Demande acceptée, payée, puis annulée : remboursement complet.
+  const k2 = await eric("/api/bookings", { method: "POST", json: { item_id: it2, start_day: add(T, 5), end_day: add(T, 6) } });
+  check(k2.data.status === "pending" && k2.data.payment_status === "none", "demande : rien à payer avant acceptation");
+  await dina(`/api/bookings/${k2.data.id}/action`, { method: "POST", json: { action: "accept" } });
+  check((await eric(`/api/bookings/${k2.data.id}`)).data.booking.payment_status === "due", "acceptée : paiement demandé");
+  await eric(`/api/bookings/${k2.data.id}/pay`, { method: "POST", json: {} });
+  const cs2 = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.method === "POST").pop();
+  check(cs2.params["line_items[0][price_data][unit_amount]"] === String(1800 + Math.round(1800 * 0.07)), "montant : 18 € + 7 %");
+  const evt = { ...cs2.res, payment_status: "paid", status: "complete" };
+  await hook("checkout.session.completed", evt); await hook("checkout.session.completed", evt);
+  check((await eric(`/api/bookings/${k2.data.id}/action`, { method: "POST", json: { action: "cancel" } })).status === 200, "annulation");
+  const rf = (await mock("/_calls")).filter((c) => c.path === "/v1/refunds" && c.params["metadata[booking_id]"] === k2.data.id);
+  check(rf.length === 1 && rf[0].params.payment_intent === cs2.res.payment_intent, "remboursement complet envoyé à Stripe");
+  check((await eric(`/api/bookings/${k2.data.id}`)).data.booking.payment_status === "refunded", "statut : remboursé");
+  check((await fetch(BASE + `/stripe/retour?vers=reservation&id=${k2.data.id}&paye=1`, { redirect: "manual" })).headers.get("location").endsWith(`/#/reservation/${k2.data.id}?paye=1`), "retour de Stripe vers la réservation");
+}
+
 // Notifications et boîte de réception
 const bertMe = (await bert("/api/me")).data;
 check(bertMe.notifications >= 2, "Bert a des notifications (demandes reçues)");

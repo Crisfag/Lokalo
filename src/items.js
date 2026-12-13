@@ -1,5 +1,6 @@
 // Matériel : annonces, recherche, calendrier, indisponibilités, promotions, photos.
-import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, percentFor, quote, feePercent } from "./util.js";
+import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, percentFor, quote } from "./util.js";
+import { ownerOnline, onlinePercent } from "./stripe.js";
 import { requireUser, currentUser } from "./auth.js";
 
 export const CATEGORIES = ["diy", "garden", "cleaning", "moving", "party", "sport", "photo", "camping", "kids", "other"];
@@ -169,6 +170,7 @@ export async function detail(request, env, id) {
     env.DB.prepare("SELECT COUNT(*) n FROM items WHERE owner_id = ? AND status = 'active'").bind(it.owner_id).first(),
   ]);
   const sim = similarRows.results;
+  const online = (await ownerOnline(env, it.owner_id)) && it.price_day > 0;
   const simState = await loadState(env, sim.map((r) => r.id), t, addDays(t, 1));
   const similar = sim.map((r) => card(r, simState.get(r.id), t));
   return json({
@@ -180,7 +182,7 @@ export async function detail(request, env, id) {
       photos: JSON.parse(it.photos || "[]"), status: it.status, created_at: it.created_at,
     },
     owner: { id: it.owner_id, name: it.owner_name.split(" ")[0], city: it.owner_city, bio: it.owner_bio, avatar: it.owner_avatar, since: it.owner_since, rating: ownerStats.rating, reviews: ownerStats.n, items: ownerCount.n },
-    calendar, promos: st.promos, reviews: reviews.results, mine: !!mine, today: t, similar, favorite: !!fav, fee_percent: feePercent(env),
+    calendar, promos: st.promos, reviews: reviews.results, mine: !!mine, today: t, similar, favorite: !!fav, pay_online: online, fee_percent: onlinePercent(env, online),
   });
 }
 
@@ -190,7 +192,8 @@ export async function getQuote(request, env, id) {
   if (!it) fail(404, "not_found");
   const start = u.get("start"), end = u.get("end") || start;
   if (!isDay(start) || !isDay(end) || end < start) fail(400, "bad_dates");
-  return json({ quote: quote(it, start, end, await promosOf(env, id), feePercent(env)), available: await isAvailable(env, id, start, end) });
+  const online = (await ownerOnline(env, it.owner_id)) && it.price_day > 0;
+  return json({ quote: quote(it, start, end, await promosOf(env, id), onlinePercent(env, online)), available: await isAvailable(env, id, start, end), pay_online: online });
 }
 
 function readItem(b, user) {

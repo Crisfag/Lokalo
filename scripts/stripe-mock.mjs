@@ -1,0 +1,59 @@
+// Faux Stripe pour les tests locaux : node scripts/stripe-mock.mjs [port]
+// Répond aux appels que Lokalo fait à l'API Stripe et garde la trace des appels (GET /_calls).
+// À lancer avec : npx wrangler dev --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
+import http from "node:http";
+
+const PORT = Number(process.argv[2] || 12111);
+const calls = [];
+const store = { accounts: {}, sessions: {}, intents: {} };
+const idem = {};
+let n = 0;
+const id = (p) => `${p}_mock${(++n).toString(36)}${Date.now().toString(36)}`;
+
+function send(res, status, body) {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+http.createServer(async (req, res) => {
+  let raw = "";
+  for await (const c of req) raw += c;
+  const url = new URL(req.url, "http://x");
+  const p = Object.fromEntries(new URLSearchParams(raw));
+  if (url.pathname === "/_calls") return send(res, 200, calls);
+  if (!/^Bearer sk_/.test(req.headers.authorization || "")) return send(res, 401, { error: { message: "No API key" } });
+  calls.push({ method: req.method, path: url.pathname, params: p, idem: req.headers["idempotency-key"] || null });
+  const key = req.headers["idempotency-key"] && `${req.method} ${url.pathname} ${req.headers["idempotency-key"]}`;
+  if (key && idem[key]) return send(res, 200, idem[key]);
+  const ok = (body) => { if (key) idem[key] = body; calls[calls.length - 1].res = body; send(res, 200, body); };
+  const m = url.pathname.split("/").filter(Boolean); // ["v1", ...]
+
+  if (req.method === "POST" && url.pathname === "/v1/accounts") {
+    const a = { id: id("acct"), object: "account", email: p.email, country: p.country, payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" } };
+    store.accounts[a.id] = a; return ok(a);
+  }
+  if (m[1] === "accounts" && m[2] && req.method === "GET") {
+    const a = store.accounts[m[2]]; return a ? ok(a) : send(res, 404, { error: { message: "No such account" } });
+  }
+  // Raccourci de test : POST /v1/accounts/:id/_ready rend le compte actif.
+  if (m[1] === "accounts" && m[3] === "_ready") {
+    const a = store.accounts[m[2]]; Object.assign(a, { payouts_enabled: true, details_submitted: true, capabilities: { transfers: "active" } }); return ok(a);
+  }
+  if (m[1] === "accounts" && m[3] === "login_links") return ok({ object: "login_link", url: `https://connect.stripe.test/express/${m[2]}` });
+  if (url.pathname === "/v1/account_links") return ok({ object: "account_link", url: `https://connect.stripe.test/setup/${p.account}` });
+  if (req.method === "POST" && url.pathname === "/v1/checkout/sessions") {
+    const pi = { id: id("pi"), object: "payment_intent", amount: Number(p["line_items[0][price_data][unit_amount]"]), latest_charge: id("ch") };
+    store.intents[pi.id] = pi;
+    const s = { id: id("cs"), object: "checkout.session", status: "open", payment_status: "unpaid", url: `https://checkout.stripe.test/pay/${n}`, payment_intent: pi.id, amount_total: pi.amount, metadata: { booking_id: p["metadata[booking_id]"] }, params: p };
+    store.sessions[s.id] = s; return ok(s);
+  }
+  if (m[1] === "checkout" && m[3] && req.method === "GET") {
+    const s = store.sessions[m[3]]; return s ? ok(s) : send(res, 404, { error: { message: "No such session" } });
+  }
+  if (m[1] === "payment_intents" && m[2]) {
+    const pi = store.intents[m[2]]; return pi ? ok(pi) : send(res, 404, { error: { message: "No such payment_intent" } });
+  }
+  if (url.pathname === "/v1/refunds") return ok({ id: id("re"), object: "refund", payment_intent: p.payment_intent, status: "succeeded" });
+  if (url.pathname === "/v1/transfers") return ok({ id: id("tr"), object: "transfer", amount: Number(p.amount), destination: p.destination, source_transaction: p.source_transaction });
+  send(res, 404, { error: { message: `Unknown route ${req.method} ${url.pathname}` } });
+}).listen(PORT, "127.0.0.1", () => console.log(`Faux Stripe sur http://127.0.0.1:${PORT}`));

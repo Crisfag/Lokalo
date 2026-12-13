@@ -43,10 +43,46 @@ et un espace R2 pour les photos.
 
 ## Frais de service (commission)
 
-Le propriétaire reçoit le prix qu'il fixe. Les frais (7 % prévus) s'ajoutent au total
-payé par la personne qui loue. Ils sont réglés par `FEE_PERCENT` dans `wrangler.toml`,
-**à 0 tant que le paiement en ligne n'existe pas** : sans paiement en ligne, Lokalo ne
-peut pas encaisser ces frais. Le jour où Stripe est branché, passer à `"7"`.
+Le propriétaire reçoit le prix qu'il fixe. Les frais (`FEE_PERCENT`, 7 %) s'ajoutent au
+total payé par la personne qui loue, **seulement quand le paiement se fait en ligne**.
+Un objet payé en main propre ne coûte rien : Lokalo ne pourrait pas encaisser ces frais.
+
+## Paiement en ligne (Stripe, Bancontact et carte)
+
+Fonctionnement :
+- Le propriétaire active ses virements depuis Mon espace → Revenus (compte Stripe Express,
+  identité et IBAN saisis chez Stripe, jamais chez Lokalo).
+- Dès que ses virements sont actifs, ses objets se paient en ligne. Avant, en main propre.
+- Réservation confirmée → la personne qui loue a 24 h pour payer (3 h si la location
+  commence aujourd'hui ou demain). Sans paiement, les dates se libèrent toutes seules.
+- Les coordonnées s'affichent une fois le paiement reçu.
+- Lokalo garde l'argent pendant la location, puis vire le prix au propriétaire le
+  lendemain de la fin (tâche planifiée toutes les heures). Les frais restent à Lokalo.
+- Annulation avant le virement : remboursement complet, frais compris.
+- La caution reste réglée à la remise : Bancontact ne permet pas de bloquer un montant.
+
+Mise en route (compte Stripe belge) :
+1. Créer le compte sur stripe.com, activer **Connect** (comptes Express) et le moyen de
+   paiement **Bancontact** (Paramètres → Moyens de paiement).
+2. Commencer en mode test, avec les clés `sk_test_…`.
+3. Dans Développeurs → Webhooks, ajouter l'adresse `https://<ton-site>/api/stripe/webhook`
+   avec les événements `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded` et `account.updated`, en cochant
+   « Écouter les événements des comptes connectés » pour `account.updated`.
+4. Renseigner `PUBLIC_ORIGIN` dans `wrangler.toml`, puis enregistrer les deux secrets :
+```
+npx wrangler secret put STRIPE_SECRET_KEY
+```
+```
+npx wrangler secret put STRIPE_WEBHOOK_SECRET
+```
+```
+npm run db:remote
+```
+```
+npm run deploy
+```
+Sans `STRIPE_SECRET_KEY`, le site fonctionne comme avant : tout se paie en main propre.
 
 ## E-mails
 
@@ -69,11 +105,21 @@ npm run db:local
 ```
 npm run dev
 ```
-Puis ouvrir http://localhost:8787. Test complet (65 vérifications, crée des données de
-démonstration), dans un second terminal :
+Puis ouvrir http://localhost:8787. Test complet (crée des données de démonstration),
+dans un second terminal :
 ```
 node scripts/smoke.mjs
 ```
+Pour tester aussi le paiement sans toucher à Stripe, lancer le faux Stripe :
+```
+node scripts/stripe-mock.mjs
+```
+puis le serveur avec :
+```
+npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
+```
+Le test complet passe alors à 96 vérifications (inscription aux virements, paiement
+Bancontact, webhook signé, virement au propriétaire, remboursement).
 
 ## Mise en ligne (une commande par bloc)
 
@@ -98,8 +144,7 @@ Après une mise à jour qui ajoute une migration (dossier `migrations/`), relanc
 
 ## Pour aller plus loin
 
-- Paiement en ligne et caution bloquée : Stripe Connect (Bancontact inclus), puis
-  `FEE_PERCENT = "7"`.
+- Caution bloquée par carte (empreinte bancaire), en plus du paiement Bancontact.
 - Recherche par distance (« à moins de 10 km ») avec les coordonnées des communes.
 - Conditions générales, vie privée (RGPD) et assurance : à faire valider avant
   l'ouverture au public.

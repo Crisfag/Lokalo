@@ -794,3 +794,23 @@ input::placeholder, textarea::placeholder { color: #9A9A9A; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Paiement */
+.st-pay-due { background: var(--sun-soft); color: var(--ink); }
+.st-pay-paid, .st-pay-transferred { background: var(--green-soft); color: var(--green-ink); }
+.st-pay-refunded { background: var(--line); color: var(--ink-3); }
+.pay-box { border: 2px solid var(--ink); border-radius: 14px; padding: 14px 16px; margin: 12px 0; background: var(--sun-soft); text-align: left; }
+.pay-box h2 { display: flex; gap: 8px; align-items: center; font-size: 1.05rem; margin: 0 0 4px; }
+.pay-box p { margin: 0 0 8px; }
+.pay-box .btn { margin-top: 4px; }
+.pay-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.pay-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; }
+.pay-note { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.pay-note svg { flex: none; margin-top: 2px; }
+.payouts .panel-head { margin-bottom: 12px; }
+.payouts-ready { border-color: var(--green-ink); }
+.payouts-ready .panel-head > .ic { background: var(--green); }
+.payouts-off .panel-head > .ic { background: var(--ink); }
+.pay-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pay-head strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl .tags { display: inline-flex; gap: 6px; }
