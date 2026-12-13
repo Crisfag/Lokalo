@@ -54,7 +54,14 @@ export function percentFor(item, day, promos, t = today()) {
   return p;
 }
 
-export function quote(item, start, end, promos) {
+// Devis : remise de promo par jour, puis remise longue durée sur le sous-total,
+// puis frais de service ajoutés au prix payé par le locataire.
+export function longDiscount(item, n) {
+  if (n >= 7 && item.discount_7d) return item.discount_7d;
+  if (n >= 3 && item.discount_3d) return item.discount_3d;
+  return 0;
+}
+export function quote(item, start, end, promos, feePercent = 0) {
   const t = today();
   const days = dayRange(start, end).map((day) => {
     const percent = percentFor(item, day, promos, t);
@@ -62,6 +69,14 @@ export function quote(item, start, end, promos) {
     return { day, percent, price };
   });
   const full = item.price_day * days.length;
-  const total = days.reduce((s, d) => s + d.price, 0);
-  return { days, full, total, discount: full - total, deposit: item.deposit };
+  const afterPromos = days.reduce((s, d) => s + d.price, 0);
+  const long_percent = longDiscount(item, days.length);
+  const total = Math.round(afterPromos * (100 - long_percent) / 100);
+  const fee = Math.round(total * feePercent / 100);
+  return {
+    days, full, total, discount: full - total, promo_discount: full - afterPromos,
+    long_percent, long_discount: afterPromos - total, fee, fee_percent: feePercent, to_pay: total + fee, deposit: item.deposit,
+  };
 }
+
+export const feePercent = (env) => Math.max(0, Math.min(20, Number(env.FEE_PERCENT || 0)));

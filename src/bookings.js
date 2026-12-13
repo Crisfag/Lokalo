@@ -1,5 +1,6 @@
 // Réservations : à l'avance ou en dernière minute, validation, messages, avis.
-import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, quote } from "./util.js";
+import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, quote, feePercent } from "./util.js";
+import { notify } from "./notify.js";
 import { requireUser } from "./auth.js";
 import { isAvailable, promosOf } from "./items.js";
 
@@ -14,7 +15,25 @@ async function housekeeping(env) {
 
 export async function create(request, env) {
   const user = await requireUser(request, env);
+  const res = await createOne(env, user, await body(request));
+  return json(res, 201);
+}
+
+// Panier : plusieurs demandes d'un coup ; chaque ligne réussit ou échoue seule.
+export async function batch(request, env) {
+  const user = await requireUser(request, env);
   const b = await body(request);
+  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 20);
+  if (!lines.length) fail(400, "empty");
+  const results = [];
+  for (const line of lines) {
+    try { results.push({ item_id: line.item_id, ...(await createOne(env, user, line)) }); }
+    catch (e) { results.push({ item_id: line.item_id, error: e.code || "server_error" }); }
+  }
+  return json({ results }, 201);
+}
+
+async function createOne(env, user, b) {
   const item = await env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(str(b.item_id, 40)).first();
   if (!item || item.status !== "active") fail(404, "not_found");
   if (item.owner_id === user.id) fail(400, "own_item");
@@ -31,21 +50,22 @@ export async function create(request, env) {
     .bind(item.id, user.id, end, start).first();
   if (dup) fail(409, "already_requested");
 
-  const q = quote(item, start, end, await promosOf(env, item.id));
+  const q = quote(item, start, end, await promosOf(env, item.id), feePercent(env));
   const id = uid(10), now = nowIso();
   const status = item.instant_book ? "accepted" : "pending";
   const stmts = [env.DB.prepare(
-    `INSERT INTO bookings (id, item_id, renter_id, owner_id, start_day, end_day, days, total, discount, deposit, last_minute, status, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-  ).bind(id, item.id, user.id, item.owner_id, start, end, days, q.total, q.discount, q.deposit, lastMinute ? 1 : 0, status, now, now)];
+    `INSERT INTO bookings (id, item_id, renter_id, owner_id, start_day, end_day, days, total, discount, fee, deposit, last_minute, status, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).bind(id, item.id, user.id, item.owner_id, start, end, days, q.total, q.discount, q.fee, q.deposit, lastMinute ? 1 : 0, status, now, now)];
   const msg = str(b.message, 1500);
   if (msg) stmts.push(env.DB.prepare("INSERT INTO messages (id, booking_id, sender_id, body, created_at) VALUES (?,?,?,?,?)").bind(uid(10), id, user.id, msg, now));
   await env.DB.batch(stmts);
-  return json({ id, status }, 201);
+  await notify(env, { userId: item.owner_id, kind: status === "accepted" ? "accepted" : "request", bookingId: id, actor: user.name.split(" ")[0], item: item.title });
+  return { id, status };
 }
 
 const LIST = `SELECT b.*, i.title AS item_title, i.photos AS item_photos, i.city AS item_city,
-  o.name AS owner_name, r.name AS renter_name,
+  o.name AS owner_name, r.name AS renter_name, o.avatar AS owner_avatar, r.avatar AS renter_avatar,
   (SELECT COUNT(*) FROM messages m WHERE m.booking_id = b.id AND m.sender_id != ?1 AND m.read_at IS NULL) AS unread
   FROM bookings b JOIN items i ON i.id = b.item_id JOIN users o ON o.id = b.owner_id JOIN users r ON r.id = b.renter_id`;
 
@@ -79,7 +99,7 @@ export async function get(request, env, id) {
   const otherId = role === "owner" ? b.renter_id : b.owner_id;
   const confirmed = ["accepted", "completed"].includes(b.status);
   const [other, messages, myReview, theirReview] = await Promise.all([
-    env.DB.prepare("SELECT id, name, city, phone, email FROM users WHERE id = ?").bind(otherId).first(),
+    env.DB.prepare("SELECT id, name, city, phone, email, avatar FROM users WHERE id = ?").bind(otherId).first(),
     env.DB.prepare("SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? ORDER BY created_at").bind(id).all(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, user.id).first(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, otherId).first(),
@@ -87,30 +107,34 @@ export async function get(request, env, id) {
   await env.DB.prepare("UPDATE messages SET read_at = ? WHERE booking_id = ? AND sender_id != ? AND read_at IS NULL").bind(nowIso(), id, user.id).run();
   return json({
     booking: shape(b), role, today: today(),
-    other: { id: other.id, name: other.name, city: other.city, phone: confirmed ? other.phone : null, email: confirmed ? other.email : null },
+    other: { id: other.id, name: other.name, city: other.city, avatar: other.avatar, phone: confirmed ? other.phone : null, email: confirmed ? other.email : null },
     messages: messages.results, my_review: myReview, their_review: theirReview,
   });
 }
 
 export async function action(request, env, id) {
-  const { b, role } = await participant(request, env, id);
+  const { user, b, role } = await participant(request, env, id);
+  const item = await env.DB.prepare("SELECT title FROM items WHERE id = ?").bind(b.item_id).first();
+  const tell = (kind) => notify(env, { userId: role === "owner" ? b.renter_id : b.owner_id, kind, bookingId: id, actor: user.name.split(" ")[0], item: item?.title || "" });
   const a = (await body(request)).action;
   const now = nowIso();
   const set = (s) => env.DB.prepare("UPDATE bookings SET status = ?, updated_at = ? WHERE id = ?").bind(s, now, id).run();
   if (a === "accept" || a === "decline") {
     if (role !== "owner" || b.status !== "pending") fail(400, "not_allowed");
-    if (a === "decline") { await set("declined"); return json({ status: "declined" }); }
+    if (a === "decline") { await set("declined"); await tell("declined"); return json({ status: "declined" }); }
     if (!(await isAvailable(env, b.item_id, b.start_day, b.end_day))) fail(409, "unavailable");
     await set("accepted");
     // Les autres demandes sur les mêmes jours ne peuvent plus aboutir.
     await env.DB.prepare("UPDATE bookings SET status='declined', updated_at=? WHERE item_id=? AND status='pending' AND id != ? AND start_day <= ? AND end_day >= ?")
       .bind(now, b.item_id, id, b.end_day, b.start_day).run();
+    await tell("accepted");
     return json({ status: "accepted" });
   }
   if (a === "cancel") {
     if (!["pending", "accepted"].includes(b.status)) fail(400, "not_allowed");
     if (b.status === "pending" && role !== "renter") fail(400, "not_allowed");
     await set("cancelled");
+    await tell("cancelled");
     return json({ status: "cancelled" });
   }
   if (a === "complete") {
@@ -129,6 +153,8 @@ export async function message(request, env, id) {
     .bind(user.id, new Date(Date.now() - 60000).toISOString()).first();
   if (recent.n >= 10) fail(429, "slow_down");
   await env.DB.prepare("INSERT INTO messages (id, booking_id, sender_id, body, created_at) VALUES (?,?,?,?,?)").bind(uid(10), b.id, user.id, text, nowIso()).run();
+  const item = await env.DB.prepare("SELECT title FROM items WHERE id = ?").bind(b.item_id).first();
+  await notify(env, { userId: b.owner_id === user.id ? b.renter_id : b.owner_id, kind: "message", bookingId: b.id, actor: user.name.split(" ")[0], item: item?.title || "" });
   return json({ ok: true }, 201);
 }
 
@@ -143,5 +169,24 @@ export async function review(request, env, id) {
     "INSERT OR IGNORE INTO reviews (id, booking_id, item_id, author_id, target_id, rating, comment, created_at) VALUES (?,?,?,?,?,?,?,?)"
   ).bind(uid(10), id, b.item_id, user.id, target, rating, str(v.comment, 1000), nowIso()).run();
   if (!res.meta.changes) fail(409, "already_reviewed");
+  const item = await env.DB.prepare("SELECT title FROM items WHERE id = ?").bind(b.item_id).first();
+  await notify(env, { userId: target, kind: "review", bookingId: id, actor: user.name.split(" ")[0], item: item?.title || "" });
   return json({ ok: true }, 201);
+}
+
+// Boîte de réception : une conversation par réservation, la plus récente d'abord.
+export async function inbox(request, env) {
+  const user = await requireUser(request, env);
+  const rows = (await env.DB.prepare(
+    `SELECT b.id, b.status, b.start_day, b.end_day, b.owner_id, i.title AS item_title, i.photos AS item_photos,
+            CASE WHEN b.owner_id = ?1 THEN r.name ELSE o.name END AS other_name,
+            CASE WHEN b.owner_id = ?1 THEN r.avatar ELSE o.avatar END AS other_avatar,
+            m.body AS last_body, m.sender_id AS last_sender, m.created_at AS last_at,
+            (SELECT COUNT(*) FROM messages x WHERE x.booking_id = b.id AND x.sender_id != ?1 AND x.read_at IS NULL) AS unread
+       FROM bookings b JOIN items i ON i.id = b.item_id JOIN users o ON o.id = b.owner_id JOIN users r ON r.id = b.renter_id
+       JOIN messages m ON m.id = (SELECT id FROM messages WHERE booking_id = b.id ORDER BY created_at DESC LIMIT 1)
+      WHERE b.owner_id = ?1 OR b.renter_id = ?1
+      ORDER BY m.created_at DESC LIMIT 100`
+  ).bind(user.id).all()).results;
+  return json({ threads: rows.map((t) => { let p = null; try { p = JSON.parse(t.item_photos)[0] || null; } catch {} const { item_photos, ...x } = t; return { ...x, item_photo: p, other_name: t.other_name.split(" ")[0] }; }) });
 }

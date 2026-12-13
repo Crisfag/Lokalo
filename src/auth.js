@@ -1,5 +1,6 @@
 // Comptes et sessions : mot de passe dérivé par PBKDF2, session en cookie HttpOnly.
 import { json, fail, body, uid, nowIso, str } from "./util.js";
+import { sendEmail } from "./notify.js";
 
 const COOKIE = "lk_session";
 const SESSION_DAYS = 60;
@@ -25,7 +26,7 @@ export async function currentUser(request, env) {
   const m = (request.headers.get("cookie") || "").match(new RegExp(`${COOKIE}=([a-z0-9]+)`));
   if (!m) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.created_at
+    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.created_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > ?`
   ).bind(m[1], nowIso()).first();
@@ -82,22 +83,106 @@ export async function logout(request, env) {
 export async function me(request, env) {
   const u = await currentUser(request, env);
   if (!u) return json({ user: null });
-  const [pending, unread] = await Promise.all([
+  const [pending, unread, notif, favs] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) n FROM bookings WHERE owner_id = ? AND status = 'pending'").bind(u.id).first(),
     env.DB.prepare(
       `SELECT COUNT(*) n FROM messages m JOIN bookings b ON b.id = m.booking_id
         WHERE (b.owner_id = ?1 OR b.renter_id = ?1) AND m.sender_id != ?1 AND m.read_at IS NULL`
     ).bind(u.id).first(),
+    env.DB.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL").bind(u.id).first(),
+    env.DB.prepare("SELECT item_id FROM favorites WHERE user_id = ?").bind(u.id).all(),
   ]);
-  return json({ user: u, pending: pending.n, unread: unread.n });
+  return json({ user: u, pending: pending.n, unread: unread.n, notifications: notif.n, favorites: favs.results.map((f) => f.item_id) });
 }
 
 export async function updateMe(request, env) {
   const u = await requireUser(request, env);
   const b = await body(request);
   const name = str(b.name, 60) || u.name;
-  await env.DB.prepare("UPDATE users SET name=?, city=?, postal_code=?, phone=?, bio=?, lang=? WHERE id=?")
+  await env.DB.prepare("UPDATE users SET name=?, city=?, postal_code=?, phone=?, bio=?, lang=?, email_notifications=? WHERE id=?")
     .bind(name, str(b.city, 60), str(b.postal_code, 4), str(b.phone, 30), str(b.bio, 600),
-      ["fr", "nl", "en"].includes(b.lang) ? b.lang : u.lang, u.id).run();
+      ["fr", "nl", "en"].includes(b.lang) ? b.lang : u.lang, b.email_notifications === false ? 0 : 1, u.id).run();
   return json({ ok: true });
+}
+
+const newSalt = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+export async function changePassword(request, env) {
+  const u = await requireUser(request, env);
+  const b = await body(request);
+  const row = await env.DB.prepare("SELECT pass_hash, pass_salt FROM users WHERE id = ?").bind(u.id).first();
+  if (!safeEqual(await hash(String(b.current || ""), row.pass_salt), row.pass_hash)) fail(401, "bad_credentials");
+  if (typeof b.password !== "string" || b.password.length < 8) fail(400, "weak_password");
+  const salt = newSalt();
+  await env.DB.prepare("UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?").bind(await hash(b.password, salt), salt, u.id).run();
+  return json({ ok: true });
+}
+
+// Mot de passe oublié : répond toujours pareil pour ne pas révéler quelles adresses existent.
+export async function forgot(request, env) {
+  const b = await body(request);
+  const u = await env.DB.prepare("SELECT id, email, lang FROM users WHERE email = ?").bind(str(b.email, 160).toLowerCase()).first();
+  if (u) {
+    const token = uid(24);
+    await env.DB.prepare("DELETE FROM password_resets WHERE user_id = ?").bind(u.id).run();
+    await env.DB.prepare("INSERT INTO password_resets (token, user_id, expires_at) VALUES (?, ?, ?)")
+      .bind(token, u.id, new Date(Date.now() + 3600e3).toISOString()).run();
+    const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
+    const job = sendEmail(env, u.email, u.lang, "reset", {}, `${origin}/#/nouveau-mot-de-passe?token=${token}`).catch((e) => console.error(e));
+    if (env.ctx) env.ctx.waitUntil(job); else await job;
+  }
+  return json({ ok: true, email_enabled: !!(env.RESEND_API_KEY && env.EMAIL_FROM) });
+}
+
+export async function reset(request, env) {
+  const b = await body(request);
+  const row = await env.DB.prepare("SELECT user_id FROM password_resets WHERE token = ? AND expires_at > ?").bind(str(b.token, 64), nowIso()).first();
+  if (!row) fail(400, "bad_token");
+  if (typeof b.password !== "string" || b.password.length < 8) fail(400, "weak_password");
+  const salt = newSalt();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET pass_hash = ?, pass_salt = ? WHERE id = ?").bind(await hash(b.password, salt), salt, row.user_id),
+    env.DB.prepare("DELETE FROM password_resets WHERE user_id = ?").bind(row.user_id),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id),
+  ]);
+  return json({ ok: true }, 200, { "set-cookie": await openSession(env, row.user_id) });
+}
+
+export async function uploadAvatar(request, env) {
+  const u = await requireUser(request, env);
+  const type = request.headers.get("content-type") || "";
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[type];
+  if (!ext) fail(415, "bad_image");
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > 2 * 1024 * 1024) fail(413, "image_too_large");
+  const key = `avatars/${u.id}/${uid(8)}.${ext}`;
+  await env.PHOTOS.put(key, buf, { httpMetadata: { contentType: type } });
+  if (u.avatar) await env.PHOTOS.delete(u.avatar);
+  await env.DB.prepare("UPDATE users SET avatar = ? WHERE id = ?").bind(key, u.id).run();
+  return json({ avatar: key });
+}
+
+export async function notifications(request, env) {
+  const u = await requireUser(request, env);
+  const rows = (await env.DB.prepare("SELECT id, kind, booking_id, actor, item_title, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 40").bind(u.id).all()).results;
+  return json({ notifications: rows });
+}
+export async function readNotifications(request, env) {
+  const u = await requireUser(request, env);
+  await env.DB.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL").bind(nowIso(), u.id).run();
+  return json({ ok: true });
+}
+
+export async function deleteAccount(request, env) {
+  const u = await requireUser(request, env);
+  const b = await body(request);
+  const row = await env.DB.prepare("SELECT pass_hash, pass_salt FROM users WHERE id = ?").bind(u.id).first();
+  if (!safeEqual(await hash(String(b.password || ""), row.pass_salt), row.pass_hash)) fail(401, "bad_credentials");
+  const active = await env.DB.prepare("SELECT COUNT(*) n FROM bookings WHERE (owner_id = ?1 OR renter_id = ?1) AND status IN ('pending','accepted')").bind(u.id).first();
+  if (active.n) fail(409, "has_bookings");
+  const items = (await env.DB.prepare("SELECT photos FROM items WHERE owner_id = ?").bind(u.id).all()).results;
+  for (const it of items) for (const k of JSON.parse(it.photos || "[]")) await env.PHOTOS.delete(k);
+  if (u.avatar) await env.PHOTOS.delete(u.avatar);
+  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id).run();
+  return json({ ok: true }, 200, { "set-cookie": cookie("", 0) });
 }

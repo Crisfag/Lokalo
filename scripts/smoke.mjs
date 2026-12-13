@@ -109,6 +109,46 @@ check(up.status === 201 && up.data.photos.length === 1, "photo envoyée");
 check((await fetch(BASE + "/photos/" + up.data.photos[0])).status === 200, "photo servie");
 await anne(`/api/items/${ids[0]}/photos`, { method: "PUT", json: { photos: [] } });
 
+// Frais de service (lancer le serveur avec --var FEE_PERCENT:7), remises longue durée.
+const fee = (await bert(`/api/items/${ids[2]}`)).data.fee_percent;
+await anne(`/api/items/${ids[2]}`, { method: "PUT", json: { ...demo[2][1], discount_3d: 10, discount_7d: 25 } });
+const q7 = (await carl(`/api/items/${ids[2]}/quote?start=${add(T, 30)}&end=${add(T, 36)}`)).data.quote;
+check(q7.long_percent === 25 && q7.total === Math.round(2500 * 7 * 0.75), "remise -25 % dès 7 jours");
+check(q7.fee === Math.round(q7.total * fee / 100) && q7.to_pay === q7.total + q7.fee, `frais de service ${fee} % ajoutés au total`);
+
+// Favoris
+check((await carl(`/api/favorites/${ids[0]}`, { method: "PUT", json: {} })).status === 200, "favori ajouté");
+check((await carl("/api/me")).data.favorites.includes(ids[0]), "favori listé dans /api/me");
+check((await carl("/api/favorites")).data.items[0].id === ids[0], "page favoris");
+await carl(`/api/favorites/${ids[0]}`, { method: "DELETE" });
+check((await carl("/api/favorites")).data.items.length === 0, "favori retiré");
+
+// Panier : deux demandes d'un coup, une impossible.
+const cart = await carl("/api/bookings/batch", { method: "POST", json: { lines: [
+  { item_id: ids[3], start_day: add(T, 10), end_day: add(T, 11), message: "Pour le week-end" },
+  { item_id: ids[4], start_day: add(T, 10), end_day: add(T, 10) },
+  { item_id: ids[2], start_day: add(T, 8), end_day: add(T, 9) },
+] } });
+check(cart.data.results.filter((r) => r.id).length === 2 && cart.data.results[2].error === "unavailable", "panier : 2 demandes envoyées, 1 refusée");
+
+// Notifications et boîte de réception
+const bertMe = (await bert("/api/me")).data;
+check(bertMe.notifications >= 2, "Bert a des notifications (demandes reçues)");
+const nl = (await bert("/api/notifications")).data.notifications;
+check(nl.some((n) => n.kind === "request" && n.actor === "Carl"), "notification « nouvelle demande » de Carl");
+await bert("/api/notifications/read", { method: "POST", json: {} });
+check((await bert("/api/me")).data.notifications === 0, "notifications marquées lues");
+check((await bert("/api/inbox")).data.threads.some((t) => t.last_body === "Pour le week-end"), "boîte de réception");
+
+// Mot de passe
+check((await carl("/api/me/password", { method: "PUT", json: { current: "mauvais", password: "nouveau123" } })).status === 401, "changement refusé sans bon mot de passe");
+check((await carl("/api/me/password", { method: "PUT", json: { current: "password12", password: "nouveau123" } })).status === 200, "mot de passe changé");
+check((await carl("/api/auth/forgot", { method: "POST", json: { email: "inconnu@exemple.be" } })).status === 200, "mot de passe oublié : réponse neutre");
+check((await carl("/api/auth/reset", { method: "POST", json: { token: "faux", password: "abcdefgh1" } })).data.error === "bad_token", "jeton invalide refusé");
+
+// Photo de profil
+const av = await anne("/api/me/avatar", { method: "POST", raw: png, type: "image/png" });
+check(av.status === 200 && (await fetch(BASE + "/photos/" + av.data.avatar)).status === 200, "photo de profil");
 check((await fetch(BASE + "/api/items", { method: "POST", headers: { "content-type": "application/json", origin: "https://evil.example" }, body: "{}" })).status === 403, "origine étrangère refusée");
 check((await anne("/api/auth/logout", { method: "POST", json: {} })).status === 200 && (await anne("/api/me")).data.user === null, "déconnexion");
 console.log(`\n${ok} vérifications réussies.`);

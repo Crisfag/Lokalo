@@ -8,6 +8,16 @@ compatibility_date = "2025-06-01"
 directory = "./public"
 binding = "ASSETS"
 
+[vars]
+# Frais de service ajoutés au prix payé par le locataire (en %). Laisser à 0 tant
+# que le paiement en ligne n'est pas branché : sur place, ils ne seraient pas encaissés.
+FEE_PERCENT = "0"
+# Adresse publique du site (liens dans les e-mails).
+PUBLIC_ORIGIN = ""
+# E-mails (Resend) : EMAIL_FROM ici, la clé en secret :
+#   npx wrangler secret put RESEND_API_KEY
+EMAIL_FROM = ""
+
 [[d1_databases]]
 binding = "DB"
 database_name = "lokalo"

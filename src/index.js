@@ -10,6 +10,18 @@ const routes = [
   ["POST", /^\/api\/auth\/logout$/, auth.logout],
   ["GET", /^\/api\/me$/, auth.me],
   ["PUT", /^\/api\/me$/, auth.updateMe],
+  ["DELETE", /^\/api\/me$/, auth.deleteAccount],
+  ["PUT", /^\/api\/me\/password$/, auth.changePassword],
+  ["POST", /^\/api\/me\/avatar$/, auth.uploadAvatar],
+  ["POST", /^\/api\/auth\/forgot$/, auth.forgot],
+  ["POST", /^\/api\/auth\/reset$/, auth.reset],
+  ["GET", /^\/api\/notifications$/, auth.notifications],
+  ["POST", /^\/api\/notifications\/read$/, auth.readNotifications],
+  ["GET", /^\/api\/favorites$/, items.favorites],
+  ["PUT", /^\/api\/favorites\/([a-z0-9]+)$/, items.setFavorite],
+  ["DELETE", /^\/api\/favorites\/([a-z0-9]+)$/, items.setFavorite],
+  ["GET", /^\/api\/inbox$/, bookings.inbox],
+  ["POST", /^\/api\/bookings\/batch$/, bookings.batch],
 
   ["GET", /^\/api\/items$/, items.search],
   ["GET", /^\/api\/deals$/, items.deals],
@@ -48,7 +60,8 @@ function withHeaders(res, extra) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env0, ctx) {
+    const env = { ...env0, ctx };
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith("/photos/")) return items.servePhoto(env, decodeURIComponent(path.slice(8)));

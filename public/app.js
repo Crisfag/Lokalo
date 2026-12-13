@@ -3,7 +3,7 @@
 "use strict";
 
 // ---------- Données fixes ----------
-const CATS = { diy: "🔨", garden: "🌿", cleaning: "🫧", moving: "📦", party: "🎉", sport: "🚲", photo: "📷", camping: "🏕️", kids: "🧸", other: "🧰" };
+const CATS = ["diy", "garden", "cleaning", "moving", "party", "sport", "photo", "camping", "kids", "other"];
 const PROVINCES = ["BRU", "WBR", "VBR", "ANT", "LIM", "LIE", "NAM", "HAI", "LUX", "WVL", "OVL"];
 const CITIES = [
   ["Bruxelles", "1000"], ["Schaerbeek", "1030"], ["Etterbeek", "1040"], ["Ixelles", "1050"], ["Saint-Gilles", "1060"], ["Anderlecht", "1070"],
@@ -14,7 +14,7 @@ const CITIES = [
   ["Antwerpen", "2000"], ["Turnhout", "2300"], ["Mol", "2400"], ["Geel", "2440"], ["Lier", "2500"], ["Mechelen", "2800"],
   ["Leuven", "3000"], ["Aarschot", "3200"], ["Tienen", "3300"], ["Hasselt", "3500"], ["Beringen", "3580"], ["Genk", "3600"],
   ["Tongeren", "3700"], ["Sint-Truiden", "3800"], ["Liège", "4000"], ["Herstal", "4040"], ["Seraing", "4100"], ["Waremme", "4300"],
-  ["Huy", "4500"], ["Eupen", "4700"], ["Verviers", "4800"], ["Spa", "4900"], ["Namur", "5000"], ["Gembloux", "5030"], ["Andenne", "5300"],
+  ["Huy", "4500"], ["Eupen", "4700"], ["Verviers", "4800"], ["Spa", "4900"], ["Namur", "5000"], ["Gembloux", "5030"], ["Jambes", "5100"], ["Andenne", "5300"],
   ["Dinant", "5500"], ["Charleroi", "6000"], ["Châtelet", "6200"], ["Thuin", "6530"], ["Bastogne", "6600"], ["Arlon", "6700"],
   ["Virton", "6760"], ["Libramont-Chevigny", "6800"], ["Marche-en-Famenne", "6900"], ["Mons", "7000"], ["La Louvière", "7100"],
   ["Binche", "7130"], ["Tournai", "7500"], ["Mouscron", "7700"], ["Ath", "7800"], ["Brugge", "8000"], ["Knokke-Heist", "8300"],
@@ -27,7 +27,16 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $("#app");
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const S = { me: null, pending: 0, unread: 0, lang: localStorage.getItem("lk_lang") || ({ nl: "nl", en: "en" }[navigator.language.slice(0, 2)] || "fr") };
+const store = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+};
+const S = {
+  me: null, pending: 0, unread: 0, notifs: 0, favs: new Set(),
+  lang: store.get("lk_lang", null) || ({ nl: "nl", en: "en" }[navigator.language.slice(0, 2)] || "fr"),
+  view: store.get("lk_view", "large"),
+  cart: store.get("lk_cart", []),
+};
 
 function t(key, vars = {}) {
   const s = (I18N[S.lang] && I18N[S.lang][key]) ?? I18N.fr[key] ?? key;
@@ -35,14 +44,23 @@ function t(key, vars = {}) {
 }
 const locale = () => ({ fr: "fr-BE", nl: "nl-BE", en: "en-GB" }[S.lang]);
 const money = (c) => new Intl.NumberFormat(locale(), { style: "currency", currency: "EUR", minimumFractionDigits: c % 100 ? 2 : 0 }).format(c / 100);
-const dayFmt = (d, o = { weekday: "short", day: "numeric", month: "short" }) => new Intl.DateTimeFormat(locale(), { ...o, timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+const dayFmt = (d, o = { weekday: "short", day: "numeric", month: "short" }) => new Intl.DateTimeFormat(locale(), { ...o, timeZone: "UTC" }).format(new Date(d.slice(0, 10) + "T00:00:00Z"));
 const monthFmt = (d) => new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+const ago = (iso) => {
+  const s = (Date.now() - new Date(iso)) / 1000, rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+  if (s < 3600) return rtf.format(-Math.max(1, Math.round(s / 60)), "minute");
+  if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
+  return rtf.format(-Math.round(s / 86400), "day");
+};
 const addDays = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const todayBE = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
 const photoUrl = (k) => `/photos/${k}`;
 const colon = () => (S.lang === "fr" ? " : " : ": ");
-const promoRange = (p) => p.start_day === p.end_day ? `-${p.percent}% · ${dayFmt(p.start_day)}` : t("item.promo_range", { p: p.percent, a: dayFmt(p.start_day), b: dayFmt(p.end_day) });
-const stars = (r) => r ? `<span class="stars" aria-label="${r}/5">★ ${String(r).replace(".", S.lang === "en" ? "." : ",")}</span>` : "";
+const rating = (r, n) => r ? `<span class="rating">${icon("star", "ic-star")}<b>${String(r).replace(".", S.lang === "en" ? "." : ",")}</b>${n ? `<span>(${n})</span>` : ""}</span>` : `<span class="rating rating-new">${t("card.new")}</span>`;
+const avatar = (name, key, size = "") => key
+  ? `<span class="av ${size}"><img src="${photoUrl(key)}" alt=""></span>`
+  : `<span class="av ${size}" aria-hidden="true">${esc((name || "?").trim()[0] || "?")}</span>`;
+const promoRange = (p) => p.start_day === p.end_day ? `−${p.percent} % · ${dayFmt(p.start_day)}` : t("item.promo_range", { p: p.percent, a: dayFmt(p.start_day), b: dayFmt(p.end_day) });
 
 async function api(path, opts = {}) {
   const init = { method: opts.method || "GET", headers: {}, credentials: "same-origin" };
@@ -52,7 +70,7 @@ async function api(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const e = new Error(data.error || "generic"); e.status = res.status;
-    if (res.status === 401 && opts.auth !== false) { location.hash = "#/connexion?next=" + encodeURIComponent(location.hash.slice(1)); }
+    if (res.status === 401 && opts.auth !== false) location.hash = "#/connexion?next=" + encodeURIComponent(location.hash.slice(1));
     throw e;
   }
   return data;
@@ -60,121 +78,237 @@ async function api(path, opts = {}) {
 const errText = (e) => { const k = "err." + (e && e.message); return I18N.fr[k] ? t(k) : t("err.generic"); };
 
 function toast(msg, kind = "ok") {
+  $$(".toast").forEach((x) => x.remove());
   const el = document.createElement("div");
-  el.className = `toast toast-${kind}`; el.setAttribute("role", "status"); el.textContent = msg;
+  el.className = `toast toast-${kind}`; el.setAttribute("role", "status");
+  el.innerHTML = `${icon(kind === "ok" ? "check" : "close")}<span>${esc(msg)}</span>`;
   document.body.append(el);
   requestAnimationFrame(() => el.classList.add("in"));
-  setTimeout(() => { el.classList.remove("in"); setTimeout(() => el.remove(), 300); }, 3200);
+  setTimeout(() => { el.classList.remove("in"); setTimeout(() => el.remove(), 300); }, 3400);
 }
 
 function formData(form) {
   const o = {};
   for (const el of form.elements) {
-    if (!el.name) continue;
+    if (!el.name || (el.type === "radio" && !el.checked)) continue;
     o[el.name] = el.type === "checkbox" ? el.checked : el.value;
   }
   return o;
 }
-
-function cityField(name = "city", value = "", postalName = "postal_code", postal = "", required = true) {
+const field = (label, input, help = "") => `<label class="field"><span class="field-l">${label}</span>${input}${help ? `<small>${help}</small>` : ""}</label>`;
+function cityField(city = "", postal = "", required = true) {
   return `<div class="row2">
-    <label class="field"><span>${t("auth.city")}</span><input name="${name}" list="lk-cities" value="${esc(value)}" ${required ? "required" : ""} autocomplete="address-level2"></label>
-    <label class="field"><span>${t("auth.postal")}</span><input name="${postalName}" value="${esc(postal)}" inputmode="numeric" pattern="[1-9][0-9]{3}" maxlength="4" ${required ? "required" : ""} autocomplete="postal-code"></label>
+    ${field(t("auth.city"), `<input name="city" list="lk-cities" value="${esc(city)}" ${required ? "required" : ""} autocomplete="address-level2">`)}
+    ${field(t("auth.postal"), `<input name="postal_code" value="${esc(postal)}" inputmode="numeric" pattern="[1-9][0-9]{3}" maxlength="4" ${required ? "required" : ""} autocomplete="postal-code">`)}
   </div>`;
 }
-function wireCity(form, name = "city", postalName = "postal_code") {
-  const c = form.elements[name], p = form.elements[postalName];
-  c.addEventListener("change", () => { const m = CITIES.find(([n]) => n.toLowerCase() === c.value.trim().toLowerCase()); if (m && !p.value) p.value = m[1]; });
+function wireCity(form) {
+  const c = form.elements.city, p = form.elements.postal_code;
+  if (c) c.addEventListener("change", () => { const m = CITIES.find(([n]) => n.toLowerCase() === c.value.trim().toLowerCase()); if (m && !p.value) p.value = m[1]; });
+}
+const toggle = (name, checked, title, help) => `<label class="toggle"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}><span class="toggle-ui" aria-hidden="true"></span><span><b>${title}</b>${help ? `<small>${help}</small>` : ""}</span></label>`;
+
+// ---------- Panier ----------
+const saveCart = () => { store.set("lk_cart", S.cart); paintCounts(); };
+function addToCart(line) {
+  S.cart = S.cart.filter((l) => !(l.item_id === line.item_id && l.start === line.start));
+  S.cart.push(line); saveCart();
 }
 
-// ---------- Mise en page ----------
+// ---------- Favoris ----------
+async function toggleFav(id, btn) {
+  if (!S.me) { location.hash = "#/connexion?next=" + encodeURIComponent(location.hash.slice(1)); return; }
+  const on = !S.favs.has(id);
+  on ? S.favs.add(id) : S.favs.delete(id);
+  $$(`[data-fav="${id}"]`).forEach((b) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  try { await api(`/api/favorites/${id}`, { method: on ? "PUT" : "DELETE", json: {} }); toast(t(on ? "fav.added" : "fav.removed")); }
+  catch (e) { on ? S.favs.delete(id) : S.favs.add(id); toast(errText(e), "err"); }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-fav]");
+  if (b) { e.preventDefault(); e.stopPropagation(); toggleFav(b.dataset.fav, b); }
+});
+
+// ---------- En-tête, navigation mobile, pied ----------
+function logo() {
+  return `<a class="logo" href="#/" aria-label="Lokalo, accueil"><span class="logo-bubble">lokalo</span></a>`;
+}
 function header() {
-  const r = location.hash;
-  const badge = S.pending + S.unread;
+  const r = location.hash || "#/";
+  const onHome = r === "#/" || r === "#" || r === "";
+  const me = S.me;
   $("#hdr").innerHTML = `
-    <a class="logo" href="#/" aria-label="Lokalo">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="9" width="28" height="19" rx="5" fill="var(--green)"/><path d="M11 9V7a5 5 0 0 1 10 0v2" stroke="var(--green)" stroke-width="3" fill="none"/><circle cx="16" cy="18.5" r="3.5" fill="var(--sun)"/></svg>
-      <span>lokalo</span></a>
-    <nav class="nav" aria-label="Menu">
-      <a href="#/explorer" class="${r.startsWith("#/explorer") ? "on" : ""}">${t("nav.explore")}</a>
-      <a href="#/bons-plans" class="${r.startsWith("#/bons-plans") ? "on" : ""}">${t("nav.deals")} <span class="dot-sun" aria-hidden="true"></span></a>
-      ${S.me ? `<a href="#/espace" class="${r.startsWith("#/espace") ? "on" : ""}">${t("nav.space")}${badge ? ` <b class="badge">${badge}</b>` : ""}</a>` : `<a href="#/connexion">${t("nav.login")}</a>`}
-      <a class="btn btn-sun btn-sm" href="${S.me ? "#/espace/objet/nouveau" : "#/inscription?next=/espace/objet/nouveau"}">${t("nav.lend")}</a>
-      <select class="lang" aria-label="Langue / Taal / Language">${["fr", "nl", "en"].map((l) => `<option value="${l}" ${l === S.lang ? "selected" : ""}>${l.toUpperCase()}</option>`).join("")}</select>
-    </nav>`;
-  $(".lang").onchange = (e) => { S.lang = e.target.value; localStorage.setItem("lk_lang", S.lang); document.documentElement.lang = S.lang; route(); };
+    <div class="hdr-in wrap">
+      ${logo()}
+      ${onHome ? "" : `<form class="hdr-search" id="hsq" role="search"><span>${icon("search")}</span><input name="q" placeholder="${t("hdr.search")}" aria-label="${t("hdr.search")}"></form>`}
+      <nav class="hdr-nav" aria-label="${t("nav.main")}">
+        <a class="hdr-link ${r.startsWith("#/bons-plans") ? "on" : ""}" href="#/bons-plans">${icon("tag")}<span>${t("nav.deals")}</span></a>
+        <a class="hdr-link hide-m ${r.startsWith("#/explorer") ? "on" : ""}" href="#/explorer">${icon("search")}<span>${t("nav.explore")}</span></a>
+        <a class="btn btn-line btn-sm hide-m" href="${me ? "#/espace/objet/nouveau" : "#/inscription?next=/espace/objet/nouveau"}">${icon("plus")}${t("nav.lend")}</a>
+        ${me ? `
+        <a class="icon-btn hide-m" href="#/espace?tab=favorites" aria-label="${t("nav.favorites")}">${icon("heart")}</a>
+        <div class="pop-wrap"><button class="icon-btn" id="bell" aria-label="${t("nav.notifications")}" aria-haspopup="true" aria-expanded="false">${icon("bell")}<b class="cnt" data-cnt="notifs" hidden></b></button><div class="pop pop-notifs" id="bellpop" hidden></div></div>` : ""}
+        <a class="icon-btn" href="#/panier" aria-label="${t("nav.cart")}">${icon("bag")}<b class="cnt" data-cnt="cart" hidden></b></a>
+        ${me ? `
+        <div class="pop-wrap"><button class="me-btn" id="mebtn" aria-haspopup="true" aria-expanded="false" aria-label="${t("nav.account")}">${icon("menu")}${avatar(me.name, me.avatar, "av-s")}<b class="cnt" data-cnt="space" hidden></b></button>
+          <div class="pop pop-menu" id="mepop" hidden>
+            <div class="pop-head">${avatar(me.name, me.avatar)}<div><b>${esc(me.name)}</b><small>${esc(me.email)}</small></div></div>
+            <a href="#/espace">${icon("home")}${t("dash.tab.overview")}</a>
+            <a href="#/espace?tab=items">${icon("box")}${t("dash.tab.items")}</a>
+            <a href="#/espace?tab=requests">${icon("inbox")}${t("dash.tab.requests")}<b class="cnt cnt-in" data-cnt="pending" hidden></b></a>
+            <a href="#/espace?tab=rentals">${icon("calendar")}${t("dash.tab.rentals")}</a>
+            <a href="#/espace?tab=messages">${icon("chat")}${t("dash.tab.messages")}<b class="cnt cnt-in" data-cnt="unread" hidden></b></a>
+            <a href="#/espace?tab=favorites">${icon("heart")}${t("dash.tab.favorites")}</a>
+            <a href="#/espace?tab=earnings">${icon("euro")}${t("dash.tab.earnings")}</a>
+            <a href="#/espace?tab=settings">${icon("settings")}${t("dash.tab.settings")}</a>
+            <hr><a href="#/aide">${icon("help")}${t("nav.help")}</a>
+            <button type="button" id="logout">${icon("logout")}${t("nav.logout")}</button>
+          </div></div>`
+        : `<a class="hdr-link" href="#/connexion">${icon("user")}<span>${t("nav.login")}</span></a>`}
+      </nav>
+    </div>`;
+  const hs = $("#hsq");
+  if (hs) hs.onsubmit = (e) => { e.preventDefault(); location.hash = "#/explorer?q=" + encodeURIComponent(hs.q.value.trim()); };
+  wirePop("mebtn", "mepop");
+  wirePop("bell", "bellpop", openNotifs);
+  const lo = $("#logout");
+  if (lo) lo.onclick = async () => { await api("/api/auth/logout", { method: "POST", json: {} }); S.me = null; S.favs.clear(); location.hash = "#/"; route(); };
+
+  // Barre d'onglets du téléphone
+  $("#tabbar").innerHTML = `
+    <a href="#/" class="${onHome ? "on" : ""}">${icon("home")}<span>${t("tab.home")}</span></a>
+    <a href="#/explorer" class="${r.startsWith("#/explorer") ? "on" : ""}">${icon("search")}<span>${t("nav.explore")}</span></a>
+    <a href="${me ? "#/espace/objet/nouveau" : "#/inscription?next=/espace/objet/nouveau"}" class="tab-add" aria-label="${t("nav.lend")}">${icon("plus")}</a>
+    <a href="${me ? "#/espace?tab=messages" : "#/connexion"}" class="${r.includes("tab=messages") ? "on" : ""}">${icon("chat")}<span>${t("tab.messages")}</span><b class="cnt" data-cnt="unread" hidden></b></a>
+    <a href="${me ? "#/espace" : "#/connexion"}" class="${r.startsWith("#/espace") && !r.includes("tab=messages") ? "on" : ""}">${icon("user")}<span>${me ? t("tab.account") : t("nav.login")}</span><b class="cnt" data-cnt="pending" hidden></b></a>`;
+
   $("#ftr").innerHTML = `<div class="wrap foot">
-    <div><b class="logo-s">lokalo</b><p>${t("footer.tag")}</p></div>
-    <p class="muted small">${t("footer.safety")}</p></div>`;
+    <div class="foot-brand">${logo()}<p>${t("footer.tag")}</p></div>
+    <nav class="foot-col" aria-label="Lokalo"><b>Lokalo</b><a href="#/explorer">${t("nav.explore")}</a><a href="#/bons-plans">${t("nav.deals")}</a><a href="#/espace/objet/nouveau">${t("nav.lend")}</a></nav>
+    <nav class="foot-col" aria-label="${t("nav.help")}"><b>${t("nav.help")}</b><a href="#/aide">${t("help.title")}</a><a href="#/aide#confiance">${t("help.trust")}</a><a href="#/aide#frais">${t("help.fees")}</a></nav>
+    <div class="foot-col"><b>${t("footer.lang")}</b><div class="langs">${["fr", "nl", "en"].map((l) => `<button type="button" data-lang="${l}" class="${l === S.lang ? "on" : ""}">${{ fr: "Français", nl: "Nederlands", en: "English" }[l]}</button>`).join("")}</div></div>
+  </div><div class="wrap foot-bottom"><span>© ${new Date().getFullYear()} Lokalo</span><span>${t("footer.made")}</span></div>`;
+  $$("[data-lang]").forEach((b) => b.onclick = () => setLang(b.dataset.lang));
+  paintCounts();
+}
+function setLang(l) { S.lang = l; store.set("lk_lang", l); document.documentElement.lang = l; route(); }
+
+function paintCounts() {
+  const n = { cart: S.cart.length, notifs: S.notifs, pending: S.pending, unread: S.unread, space: S.pending + S.unread };
+  $$("[data-cnt]").forEach((b) => { const v = n[b.dataset.cnt] || 0; b.hidden = !v; b.textContent = v > 9 ? "9+" : v; });
+}
+
+function wirePop(btnId, popId, onOpen) {
+  const btn = $("#" + btnId), pop = $("#" + popId);
+  if (!btn) return;
+  const close = () => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); document.removeEventListener("click", outside); document.removeEventListener("keydown", key); };
+  const outside = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === "Escape") { close(); btn.focus(); } };
+  btn.onclick = () => {
+    if (!pop.hidden) return close();
+    $$(".pop").forEach((p) => p.hidden = true);
+    pop.hidden = false; btn.setAttribute("aria-expanded", "true");
+    setTimeout(() => { document.addEventListener("click", outside); document.addEventListener("keydown", key); });
+    pop.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
+    onOpen && onOpen(pop);
+  };
+}
+
+async function openNotifs(pop) {
+  pop.innerHTML = `<div class="pop-title">${t("nav.notifications")}</div>${loading()}`;
+  try {
+    const d = await api("/api/notifications");
+    pop.innerHTML = `<div class="pop-title">${t("nav.notifications")}</div>` + (d.notifications.length
+      ? `<ul class="notif-list">${d.notifications.map((n) => `<li class="${n.read_at ? "" : "new"}"><a href="#/reservation/${n.booking_id}">
+          <span class="notif-ic n-${n.kind}">${icon({ request: "inbox", accepted: "check", declined: "close", cancelled: "close", message: "chat", review: "star" }[n.kind] || "bell")}</span>
+          <span><span class="notif-t">${t("notif." + n.kind, { actor: esc(n.actor), item: esc(n.item_title) })}</span><small>${ago(n.created_at)}</small></span></a></li>`).join("")}</ul>`
+      : `<p class="pop-empty">${t("notif.none")}</p>`);
+    if (S.notifs) { await api("/api/notifications/read", { method: "POST", json: {} }); S.notifs = 0; paintCounts(); }
+  } catch (e) { pop.innerHTML = `<p class="pop-empty">${errText(e)}</p>`; }
 }
 
 async function refreshMe() {
-  try { const d = await api("/api/me", { auth: false }); S.me = d.user; S.pending = d.pending || 0; S.unread = d.unread || 0; }
-  catch { S.me = null; }
+  try {
+    const d = await api("/api/me", { auth: false });
+    S.me = d.user; S.pending = d.pending || 0; S.unread = d.unread || 0; S.notifs = d.notifications || 0; S.favs = new Set(d.favorites || []);
+  } catch { S.me = null; }
 }
 
-// ---------- Cartes ----------
-function itemCard(it, opts = {}) {
+// ---------- Cartes d'objets ----------
+function sticker(it) {
   const promo = it.promo_today || it.promo_tomorrow;
-  const when = it.promo_today ? t("card.today") : t("card.tomorrow");
-  const price = it.price_day === 0 ? `<b>${t("card.free")}</b>` : promo
-    ? `<s>${money(it.price_day)}</s> <b class="promo-price">${money(Math.round(it.price_day * (100 - promo) / 100))}</b> <span>${t("card.day")}</span>`
-    : `<b>${money(it.price_day)}</b> <span>${t("card.day")}</span>`;
-  return `<a class="card" href="#/objet/${it.id}">
-    <div class="card-img ${it.photo ? "" : "ph-" + it.category}">
-      ${it.photo ? `<img src="${photoUrl(it.photo)}" alt="" loading="lazy">` : `<span class="ph-emoji" aria-hidden="true">${CATS[it.category] || "🧰"}</span>`}
-      ${promo ? `<span class="tag tag-promo">-${promo}% ${when}</span>` : it.price_day === 0 ? `<span class="tag tag-free">${t("card.free")}</span>` : opts.freeTomorrow && it.free_tomorrow ? `<span class="tag">${t("card.free_tomorrow")}</span>` : ""}
+  if (promo) return `<span class="sticker sticker-red">−${promo} %<small>${it.promo_today ? t("card.today") : t("card.tomorrow")}</small></span>`;
+  if (it.price_day === 0) return `<span class="sticker sticker-sun">${t("card.free")}</span>`;
+  return "";
+}
+function priceHtml(it) {
+  const promo = it.promo_today || it.promo_tomorrow;
+  if (it.price_day === 0) return `<b>${t("card.free")}</b>`;
+  if (promo) return `<s>${money(it.price_day)}</s><b class="red">${money(Math.round(it.price_day * (100 - promo) / 100))}</b><span>${t("card.day")}</span>`;
+  return `<b>${money(it.price_day)}</b><span>${t("card.day")}</span>`;
+}
+function itemCard(it) {
+  const fav = S.favs.has(it.id);
+  return `<article class="card">
+    <a class="card-link" href="#/objet/${it.id}" aria-label="${esc(it.title)}"></a>
+    <div class="card-img" style="--bg:${ILLO_BG[it.category]}">
+      ${it.photo ? `<img src="${photoUrl(it.photo)}" alt="" loading="lazy">` : illo(it.category, "card-illo")}
+      ${sticker(it)}
+      <button class="fav ${fav ? "on" : ""}" data-fav="${it.id}" aria-pressed="${fav}" aria-label="${t("fav.toggle")}">${icon("heart")}</button>
     </div>
     <div class="card-body">
-      <h3>${esc(it.title)}</h3>
-      <p class="muted small">${esc(it.city)} · ${t("cat." + it.category)}</p>
-      <div class="card-foot"><span class="price">${price}</span>${stars(it.rating)}</div>
-      ${it.quote ? `<p class="small quote-line">${t("search.for_dates", { total: money(it.quote.total) })}</p>` : ""}
-    </div></a>`;
+      <h3 class="card-title">${esc(it.title)}</h3>${it.rating ? "" : `<span class="card-new">${t("card.new")}</span>`}
+      <p class="card-meta">${icon("pin")}<span class="cm-city">${esc(it.city)}</span><span class="dot-sep"></span><span>${t("cat." + it.category)}</span></p>
+      <p class="card-flags">${it.rating ? rating(it.rating) : ""}${it.free_tomorrow ? `<span class="flag flag-green">${t("card.free_tomorrow")}</span>` : ""}${it.instant_book ? `<span class="flag">${icon("bolt")}${t("card.instant")}</span>` : ""}</p>
+      <p class="card-price">${priceHtml(it)}</p>
+      ${it.quote ? `<p class="card-quote">${t("search.for_dates", { total: money(it.quote.to_pay ?? it.quote.total) })}</p>` : ""}
+    </div></article>`;
 }
-const grid = (items, opts) => `<div class="grid">${items.map((i) => itemCard(i, opts)).join("")}</div>`;
-const empty = (msg, cta = "") => `<div class="empty"><p>${msg}</p>${cta}</div>`;
-const loading = () => `<div class="loading" aria-busy="true">${t("common.loading")}</div>`;
+const grid = (items, view = "large") => `<div class="grid grid-${view}">${items.map(itemCard).join("")}</div>`;
+const rail = (items) => `<div class="rail" tabindex="0">${items.map(itemCard).join("")}</div>`;
+const railArrows = () => `<span class="rail-nav"><button type="button" class="icon-btn icon-line" data-rail="-1" aria-label="${t("cal.prev")}">${icon("left")}</button><button type="button" class="icon-btn icon-line" data-rail="1" aria-label="${t("cal.next")}">${icon("right")}</button></span>`;
+function wireRails(root) {
+  $$("[data-rail]", root).forEach((b) => b.onclick = () => { const r = b.closest(".sec").querySelector(".rail"); r.scrollBy({ left: Number(b.dataset.rail) * r.clientWidth * .9, behavior: "smooth" }); });
+}
+const hint = (text, art = "other", cta = "") => `<div class="hint">${illo(art, "hint-illo")}<div class="hint-body"><p class="hint-bubble">${text}</p>${cta}</div></div>`;
+const empty = (title, msg = "", cta = "", art = "other") => `<div class="empty">${illo(art, "empty-illo")}<h3>${title}</h3>${msg ? `<p>${msg}</p>` : ""}${cta}</div>`;
+const loading = () => `<div class="loading" role="progressbar" aria-busy="true" aria-label="${t("common.loading")}"></div>`;
+const skeleton = (n = 8) => `<div class="grid grid-large">${Array.from({ length: n }, () => `<div class="card sk"><div class="card-img"></div><div class="card-body"><i></i><i></i><i></i></div></div>`).join("")}</div>`;
 
 // ---------- Calendrier ----------
-// days : Map jour -> { state, percent } ; options : mode "pick" (location) ou "block" (propriétaire)
 function calendar(el, days, opts) {
-  const first = [...days.keys()][0];
-  let month = first.slice(0, 7);
-  const months = opts.months || 2;
+  const keys = [...days.keys()];
+  const first = keys[0].slice(0, 7), last = keys[keys.length - 1].slice(0, 7);
+  let month = opts.start ? opts.start.slice(0, 7) : first;
+  const months = () => (el.clientWidth > 560 ? 2 : 1);
   function render() {
-    let html = `<div class="cal-nav"><button type="button" class="icon-btn" data-m="-1" aria-label="${t("cal.prev")}">‹</button><button type="button" class="icon-btn" data-m="1" aria-label="${t("cal.next")}">›</button></div><div class="cal-months">`;
-    for (let k = 0; k < months; k++) {
+    const n = months();
+    let html = `<div class="cal-head"><button type="button" class="icon-btn" data-m="-1" aria-label="${t("cal.prev")}" ${month <= first ? "disabled" : ""}>${icon("left")}</button><button type="button" class="icon-btn" data-m="1" aria-label="${t("cal.next")}">${icon("right")}</button></div><div class="cal-months">`;
+    for (let k = 0; k < n; k++) {
       const [y, m] = month.split("-").map(Number);
       const d0 = new Date(Date.UTC(y, m - 1 + k, 1));
       const ym = d0.toISOString().slice(0, 7);
       const offset = (d0.getUTCDay() + 6) % 7;
       const count = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 0)).getUTCDate();
-      html += `<div class="cal"><div class="cal-title">${monthFmt(ym + "-01")}</div><div class="cal-grid">`;
       const wd = [...Array(7)].map((_, i) => new Intl.DateTimeFormat(locale(), { weekday: "narrow", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1 + i))));
-      html += wd.map((w) => `<span class="cal-wd">${w}</span>`).join("");
-      html += "<span></span>".repeat(offset);
+      html += `<div class="cal"><div class="cal-title">${monthFmt(ym + "-01")}</div><div class="cal-grid">${wd.map((w) => `<span class="cal-wd">${w}</span>`).join("")}${"<span></span>".repeat(offset)}`;
       for (let i = 1; i <= count; i++) {
         const day = `${ym}-${String(i).padStart(2, "0")}`;
         const info = days.get(day);
         const cls = ["cal-d"];
         if (!info) cls.push("past");
-        else {
-          cls.push(info.state);
-          if (info.percent && info.state === "free") cls.push("promo");
-          if (opts.sel && opts.sel(day)) cls.push("sel");
-        }
+        else { cls.push(info.state); if (info.percent && info.state === "free") cls.push("promo"); if (opts.sel) { const s = opts.sel(day); if (s) cls.push(s); } }
         const clickable = info && (opts.mode === "block" ? info.state !== "booked" : info.state === "free");
-        html += `<button type="button" class="${cls.join(" ")}" data-day="${day}" ${clickable ? "" : "disabled"} aria-label="${dayFmt(day)}${info ? " — " + t("cal." + info.state) : ""}${info && info.percent ? " -" + info.percent + "%" : ""}">${i}${info && info.percent && info.state === "free" ? `<small>-${info.percent}%</small>` : ""}</button>`;
+        html += `<button type="button" class="${cls.join(" ")}" data-day="${day}" ${clickable ? "" : "disabled"} aria-label="${dayFmt(day, { weekday: "long", day: "numeric", month: "long" })}${info ? ", " + t("cal." + info.state) : ""}${info && info.percent ? ", −" + info.percent + " %" : ""}"><span>${i}</span>${info && info.percent && info.state === "free" ? `<small>−${info.percent}%</small>` : ""}</button>`;
       }
       html += "</div></div>";
     }
-    html += `</div><div class="cal-legend"><span><i class="lg free"></i>${t("cal.free")}</span><span><i class="lg promo"></i>${t("cal.promo")}</span><span><i class="lg booked"></i>${t("cal.booked")}</span><span><i class="lg blocked"></i>${t("cal.blocked")}</span>${opts.mode === "pick" ? `<span><i class="lg sel"></i>${t("cal.selected")}</span>` : ""}</div>`;
+    html += `</div><div class="cal-legend"><span><i class="lg free"></i>${t("cal.free")}</span><span><i class="lg promo"></i>${t("cal.promo")}</span><span><i class="lg booked"></i>${t("cal.booked")}</span><span><i class="lg blocked"></i>${t("cal.blocked")}</span></div>`;
     el.innerHTML = html;
     $$("[data-m]", el).forEach((b) => b.onclick = () => {
       const [y, m] = month.split("-").map(Number);
-      const n = new Date(Date.UTC(y, m - 1 + Number(b.dataset.m), 1)).toISOString().slice(0, 7);
-      if (n >= first.slice(0, 7) && n <= [...days.keys()].pop().slice(0, 7)) { month = n; render(); }
+      const nx = new Date(Date.UTC(y, m - 1 + Number(b.dataset.m), 1)).toISOString().slice(0, 7);
+      if (nx >= first && nx <= last) { month = nx; render(); }
     });
     $$(".cal-d[data-day]:not([disabled])", el).forEach((b) => b.onclick = () => opts.onPick(b.dataset.day, render));
   }
@@ -182,142 +316,242 @@ function calendar(el, days, opts) {
   return render;
 }
 
-// ---------- Pages ----------
+// ---------- Accueil ----------
 async function pageHome() {
   const today = todayBE();
   app.innerHTML = `
-  <section class="hero"><div class="wrap hero-in">
-    <div class="hero-copy">
-      <p class="kicker">${t("home.kicker")}</p>
-      <h1>${t("home.title")}</h1>
-      <p class="lead">${t("home.lead")}</p>
+  <section class="hero">
+    <div class="wrap hero-in">
+      <div class="hero-copy">
+        <h1>${t("home.title")}</h1>
+        <p class="lead">${t("home.lead")}</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="bubble">${t("home.bubble")}</div>
+        ${heroScene("hero-scene")}
+      </div>
+      <form class="searchbar" id="hs" role="search">
+        <label class="sb-f"><span>${t("home.what")}</span><input name="q" placeholder="${t("home.what.ph")}"></label>
+        <label class="sb-f"><span>${t("home.where")}</span><input name="city" list="lk-cities" placeholder="${t("home.where.ph")}" value="${esc(S.me?.city || "")}"></label>
+        <label class="sb-f"><span>${t("home.when")}</span><input name="start" type="date" min="${today}"></label>
+        <button class="btn btn-ink sb-go">${icon("search")}<span>${t("home.search")}</span></button>
+      </form>
     </div>
-    <form class="searchbar" id="hs" role="search">
-      <label><span>${t("home.what")}</span><input name="q" placeholder="${t("home.what.ph")}"></label>
-      <label><span>${t("home.where")}</span><input name="city" list="lk-cities" placeholder="${t("home.where.ph")}" value="${esc(S.me?.city || "")}"></label>
-      <label><span>${t("home.when")}</span><input name="start" type="date" min="${today}"></label>
-      <button class="btn btn-green">${t("home.search")}</button>
-    </form>
-    <div class="hero-stats" id="hstats"></div>
-  </div></section>
-  <section class="wrap sec">
-    <h2>${t("home.cats")}</h2>
-    <div class="cats">${Object.keys(CATS).map((c) => `<a class="cat" href="#/explorer?category=${c}"><span aria-hidden="true">${CATS[c]}</span>${t("cat." + c)}</a>`).join("")}</div>
   </section>
-  <section class="wrap sec" id="hdeals"></section>
-  <section class="wrap sec" id="hlatest">${loading()}</section>
-  <section class="wrap sec how">
+  <section class="wrap sec sec-tight">
+    <div class="cats" role="list">${CATS.map((c) => `<a role="listitem" class="cat" href="#/explorer?category=${c}"><span class="cat-art" style="--bg:${ILLO_BG[c]}">${illo(c)}</span><span>${t("cat." + c)}</span></a>`).join("")}</div>
+  </section>
+  <section class="wrap sec" id="hdeals" hidden></section>
+  <section class="wrap sec" id="hlatest"><div class="sec-head"><h2>${t("home.latest")}</h2></div>${skeleton(4)}</section>
+  <section class="sec how-band"><div class="wrap">
     <h2>${t("home.how")}</h2>
-    <ol class="steps">${[1, 2, 3].map((i) => `<li><span class="step-n">${i}</span><h3>${t(`home.how${i}.t`)}</h3><p>${t(`home.how${i}.d`)}</p></li>`).join("")}</ol>
-  </section>
-  <section class="wrap sec"><div class="owner-cta">
-    <div><h2>${t("home.owner.t")}</h2><p>${t("home.owner.d")}</p></div>
-    <a class="btn btn-sun" href="${S.me ? "#/espace/objet/nouveau" : "#/inscription?next=/espace/objet/nouveau"}">${t("home.owner.cta")}</a>
-  </div></section>`;
+    <ol class="how">${["search", "calendar", "check"].map((ic, i) => `<li><span class="how-n">${i + 1}</span><div><h3>${icon(ic)}${t(`home.how${i + 1}.t`)}</h3><p>${t(`home.how${i + 1}.d`)}</p></div></li>`).join("")}</ol>
+  </div></section>
+  <section class="wrap sec"><div class="owner-band">
+    <div class="owner-copy"><h2>${t("home.owner.t")}</h2><p>${t("home.owner.d")}</p>
+      <ul class="ticks">${["home.owner.p1", "home.owner.p2", "home.owner.p3"].map((k) => `<li>${icon("check")}${t(k)}</li>`).join("")}</ul>
+      <a class="btn btn-sun" href="${S.me ? "#/espace/objet/nouveau" : "#/inscription?next=/espace/objet/nouveau"}">${icon("plus")}${t("home.owner.cta")}</a></div>
+    <div class="owner-demo" aria-hidden="true">
+      <div class="demo-card"><span class="demo-ill" style="--bg:${ILLO_BG.garden}">${illo("garden")}</span><div><b>${t("home.demo.item")}</b><small>${t("home.demo.free")}</small></div></div>
+      <div class="demo-actions"><span>−10 %</span><span class="on">−20 %</span><span>−30 %</span></div>
+      <p class="demo-note">${icon("tag")}${t("home.demo.note")}</p>
+    </div>
+  </div></section>
+  <section class="wrap sec faq-sec"><h2>${t("help.faq")}</h2>${faq(4)}<a class="more-link" href="#/aide">${t("help.all")} ${icon("arrow")}</a></section>`;
   $("#hs").onsubmit = (e) => {
     e.preventDefault();
     const p = new URLSearchParams(Object.entries(formData(e.target)).filter(([, v]) => v));
     location.hash = "#/explorer?" + p;
   };
   const [home, deals] = await Promise.all([api("/api/home"), api("/api/deals")]);
+  if (deals.items.length) {
+    const el = $("#hdeals"); el.hidden = false;
+    el.innerHTML = `<div class="sec-head"><div><h2>${t("home.deals")}</h2><p>${t("home.deals.lead")}</p></div><span class="sec-tools"><a class="more-link" href="#/bons-plans">${t("home.deals.all")} ${icon("arrow")}</a>${railArrows()}</span></div>${rail(deals.items.slice(0, 12))}`;
+    wireRails(el);
+  }
   const st = home.stats || {};
-  if (st.items) $("#hstats").innerHTML = `<span><b>${st.items}</b> ${t("home.stats.items")}</span><span><b>${st.cities}</b> ${t("home.stats.cities")}</span><span><b>${st.members}</b> ${t("home.stats.members")}</span>`;
-  if (deals.items.length) $("#hdeals").innerHTML = `<div class="sec-head"><div><h2><span class="dot-sun big" aria-hidden="true"></span>${t("home.deals")}</h2><p class="muted">${t("home.deals.lead")}</p></div><a href="#/bons-plans">${t("home.deals.all")} →</a></div>${grid(deals.items.slice(0, 8))}`;
   $("#hlatest").innerHTML = home.items.length
-    ? `<div class="sec-head"><h2>${t("home.latest")}</h2><a href="#/explorer">${t("home.latest.all")} →</a></div>${grid(home.items, { freeTomorrow: true })}`
-    : `<h2>${t("home.latest")}</h2>${empty(t("home.empty"), `<a class="btn btn-green" href="#/inscription?next=/espace/objet/nouveau">${t("home.owner.cta")}</a>`)}`;
+    ? `<div class="sec-head"><div><h2>${t("home.latest")}</h2>${st.items ? `<p>${t("home.stats", { items: st.items, cities: st.cities, members: st.members })}</p>` : ""}</div><a class="more-link" href="#/explorer">${t("home.latest.all")} ${icon("arrow")}</a></div>${grid(home.items.slice(0, 8))}`
+    : `<div class="sec-head"><h2>${t("home.latest")}</h2></div>${empty(t("home.empty.t"), t("home.empty"), `<a class="btn btn-ink" href="#/inscription?next=/espace/objet/nouveau">${t("home.owner.cta")}</a>`, "diy")}`;
 }
 
+function faq(n = 99) {
+  const qs = ["pay", "fees", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
+  return `<div class="faq">${qs.map((k) => `<details><summary>${t("faq." + k + ".q")}${icon("down")}</summary><p>${t("faq." + k + ".a")}</p></details>`).join("")}</div>`;
+}
+
+// ---------- Recherche ----------
+const VIEWS = ["large", "compact", "list"];
+function viewSwitch() {
+  return `<div class="seg" role="group" aria-label="${t("view.label")}">${VIEWS.map((v) => `<button type="button" data-view="${v}" class="${S.view === v ? "on" : ""}" aria-pressed="${S.view === v}" title="${t("view." + v)}">${icon(v)}<span class="sr">${t("view." + v)}</span></button>`).join("")}</div>`;
+}
 async function pageSearch(q) {
   const today = todayBE();
   const v = (k) => esc(q.get(k) || "");
+  const active = ["q", "city", "province", "start", "max", "free", "deals", "instant"].filter((k) => q.get(k)).length;
   app.innerHTML = `<div class="wrap page">
-    <h1>${t("search.title")}</h1>
-    <div class="search-layout">
-      <form class="filters" id="sf">
-        <label class="field"><span>${t("home.what")}</span><input name="q" value="${v("q")}" placeholder="${t("home.what.ph")}"></label>
-        <label class="field"><span>${t("search.category")}</span><select name="category"><option value="">${t("search.all")}</option>${Object.keys(CATS).map((c) => `<option value="${c}" ${q.get("category") === c ? "selected" : ""}>${t("cat." + c)}</option>`).join("")}</select></label>
-        <label class="field"><span>${t("search.province")}</span><select name="province"><option value="">${t("search.all")}</option>${PROVINCES.map((p) => `<option value="${p}" ${q.get("province") === p ? "selected" : ""}>${t("prov." + p)}</option>`).join("")}</select></label>
-        <label class="field"><span>${t("search.city")}</span><input name="city" list="lk-cities" value="${v("city")}"></label>
+    <div class="search-top">
+      <h1>${q.get("category") ? t("cat." + q.get("category")) : q.get("q") ? t("search.for", { q: v("q") }) : t("search.title")}</h1>
+      <div class="chips" role="list">
+        <a role="listitem" class="chip ${q.get("category") ? "" : "on"}" href="#/explorer?${new URLSearchParams([...q].filter(([k]) => k !== "category" && k !== "page"))}">${t("search.all")}</a>
+        ${CATS.map((c) => { const p = new URLSearchParams([...q].filter(([k]) => k !== "page")); p.set("category", c); return `<a role="listitem" class="chip ${q.get("category") === c ? "on" : ""}" href="#/explorer?${p}"><span class="chip-ill">${illo(c)}</span>${t("cat." + c)}</a>`; }).join("")}
+      </div>
+      <div class="toolbar">
+        <button class="btn btn-line btn-sm" id="openf">${icon("filter")}${t("search.filters")}${active ? `<b class="cnt cnt-in">${active}</b>` : ""}</button>
+        <span class="muted" id="count"></span>
+        <span class="grow"></span>
+        <label class="sort"><span class="sr">${t("search.sort")}</span><select id="sort">${["new", "price", "price_desc", "rating", "popular"].map((s) => `<option value="${s}" ${(q.get("sort") || "new") === s ? "selected" : ""}>${t("search.sort." + s)}</option>`).join("")}</select></label>
+        ${viewSwitch()}
+      </div>
+    </div>
+    <div id="sr">${skeleton()}</div>
+    <div class="more" id="more"></div>
+  </div>
+  <div class="drawer" id="drawer" hidden><div class="drawer-scrim" data-close></div>
+    <form class="drawer-panel" id="sf" role="dialog" aria-modal="true" aria-labelledby="fttl">
+      <div class="drawer-head"><h2 id="fttl">${t("search.filters")}</h2><button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("close")}</button></div>
+      <div class="drawer-body">
+        ${field(t("home.what"), `<input name="q" value="${v("q")}" placeholder="${t("home.what.ph")}">`)}
+        ${field(t("search.category"), `<select name="category"><option value="">${t("search.all")}</option>${CATS.map((c) => `<option value="${c}" ${q.get("category") === c ? "selected" : ""}>${t("cat." + c)}</option>`).join("")}</select>`)}
         <div class="row2">
-          <label class="field"><span>${t("search.from")}</span><input type="date" name="start" min="${today}" value="${v("start")}"></label>
-          <label class="field"><span>${t("search.to")}</span><input type="date" name="end" min="${today}" value="${v("end")}"></label>
+          ${field(t("search.province"), `<select name="province"><option value="">${t("search.all_f")}</option>${PROVINCES.map((p) => `<option value="${p}" ${q.get("province") === p ? "selected" : ""}>${t("prov." + p)}</option>`).join("")}</select>`)}
+          ${field(t("search.city"), `<input name="city" list="lk-cities" value="${v("city")}">`)}
         </div>
-        <label class="field"><span>${t("search.max")}</span><input type="number" name="max" min="0" step="1" value="${v("max")}" inputmode="numeric"></label>
-        <label class="check"><input type="checkbox" name="free" ${q.get("free") ? "checked" : ""}> ${t("search.free")}</label>
-        <label class="check"><input type="checkbox" name="deals" ${q.get("deals") ? "checked" : ""}> ${t("search.deals")}</label>
-        <label class="field"><span>${t("search.sort")}</span><select name="sort">${["new", "price", "price_desc"].map((s) => `<option value="${s}" ${q.get("sort") === s ? "selected" : ""}>${t("search.sort." + s)}</option>`).join("")}</select></label>
-        <div class="row-btns"><button class="btn btn-green">${t("search.apply")}</button><a class="btn btn-ghost" href="#/explorer">${t("search.reset")}</a></div>
-      </form>
-      <div id="sr">${loading()}</div>
-    </div></div>`;
+        <div class="row2">
+          ${field(t("search.from"), `<input type="date" name="start" min="${today}" value="${v("start")}">`)}
+          ${field(t("search.to"), `<input type="date" name="end" min="${today}" value="${v("end")}">`)}
+        </div>
+        ${field(t("search.max"), `<div class="input-suffix"><input type="number" name="max" min="0" step="1" value="${v("max")}" inputmode="numeric"><span>€</span></div>`)}
+        <div class="checks">
+          ${toggle("deals", q.get("deals"), t("search.deals"))}
+          ${toggle("instant", q.get("instant"), t("search.instant"))}
+          ${toggle("free", q.get("free"), t("search.free"))}
+        </div>
+      </div>
+      <div class="drawer-foot"><a class="btn btn-ghost" href="#/explorer">${t("search.reset")}</a><button class="btn btn-ink">${t("search.apply")}</button></div>
+    </form></div>`;
+  const drawer = $("#drawer");
+  const openD = () => { drawer.hidden = false; requestAnimationFrame(() => drawer.classList.add("in")); $("#sf input").focus(); };
+  const closeD = () => { drawer.classList.remove("in"); setTimeout(() => (drawer.hidden = true), 250); $("#openf").focus(); };
+  $("#openf").onclick = openD;
+  $$("[data-close]", drawer).forEach((b) => b.onclick = closeD);
+  drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") closeD(); });
   $("#sf").onsubmit = (e) => {
     e.preventDefault();
-    const d = formData(e.target);
     const p = new URLSearchParams();
-    for (const [k, val] of Object.entries(d)) if (val === true) p.set(k, "1"); else if (val && val !== "new") p.set(k, val);
+    for (const [k, val] of Object.entries(formData(e.target))) if (val === true) p.set(k, "1"); else if (val) p.set(k, val);
+    if (q.get("sort")) p.set("sort", q.get("sort"));
     location.hash = "#/explorer?" + p;
   };
-  const r = await api("/api/items?" + q);
-  $("#sr").innerHTML = `<p class="muted count">${t("search.count", { n: r.total })}</p>` + (r.items.length ? grid(r.items, { freeTomorrow: true }) : empty(t("search.none")));
+  $("#sort").onchange = (e) => { const p = new URLSearchParams(q); p.set("sort", e.target.value); p.delete("page"); location.hash = "#/explorer?" + p; };
+
+  let page = 1, items = [];
+  const per = S.view === "compact" ? 30 : 24;
+  async function load() {
+    const p = new URLSearchParams(q); p.set("page", page); p.set("per", per);
+    const r = await api("/api/items?" + p);
+    items = items.concat(r.items);
+    $("#count").textContent = t("search.count", { n: r.total });
+    $("#sr").innerHTML = items.length ? grid(items, S.view) : empty(t("search.none.t"), t("search.none"), `<a class="btn btn-line" href="#/explorer">${t("search.reset")}</a>`, "camping");
+    $("#more").innerHTML = page < r.pages ? `<button class="btn btn-line" id="morebtn">${t("search.more")}</button>` : "";
+    const mb = $("#morebtn"); if (mb) mb.onclick = () => { page++; mb.disabled = true; load(); };
+  }
+  $$("[data-view]").forEach((b) => b.onclick = () => {
+    S.view = b.dataset.view; store.set("lk_view", S.view);
+    $$("[data-view]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+    const g = $("#sr .grid"); if (g) g.className = "grid grid-" + S.view;
+  });
+  await load();
 }
 
 async function pageDeals() {
-  app.innerHTML = `<div class="wrap page"><div class="deals-head"><h1><span class="dot-sun big" aria-hidden="true"></span>${t("deals.title")}</h1><p class="lead">${t("deals.lead")}</p></div><div id="dl">${loading()}</div></div>`;
+  app.innerHTML = `<div class="wrap page">
+    <div class="deals-head"><div><h1>${t("deals.title")}</h1><p class="lead">${t("deals.lead")}</p></div><div class="deals-art" aria-hidden="true">${illo("party")}</div></div>
+    <div class="toolbar"><span class="muted" id="count"></span><span class="grow"></span>${viewSwitch()}</div>
+    <div id="dl">${skeleton()}</div></div>`;
   const r = await api("/api/deals");
-  $("#dl").innerHTML = r.items.length ? grid(r.items) : empty(t("deals.none"), `<a class="btn btn-ghost" href="#/explorer">${t("nav.explore")}</a>`);
+  $("#count").textContent = t("search.count", { n: r.items.length });
+  const draw = () => $("#dl").innerHTML = r.items.length ? grid(r.items, S.view) : empty(t("deals.none.t"), t("deals.none"), `<a class="btn btn-line" href="#/explorer">${t("nav.explore")}</a>`, "party");
+  draw();
+  $$("[data-view]").forEach((b) => b.onclick = () => { S.view = b.dataset.view; store.set("lk_view", S.view); $$("[data-view]").forEach((x) => x.classList.toggle("on", x === b)); draw(); });
 }
 
+// ---------- Fiche objet ----------
 async function pageItem(id, q) {
-  app.innerHTML = loading();
+  app.innerHTML = `<div class="wrap page">${loading()}</div>`;
   const d = await api(`/api/items/${id}`);
   const it = d.item, o = d.owner;
+  if (d.favorite) S.favs.add(id);
   const days = new Map(d.calendar.map((c) => [c.day, c]));
   const sel = { a: null, b: null };
   const tm = addDays(d.today, 1);
-  document.title = `${it.title} — Lokalo`;
-  const photos = it.photos.length ? it.photos : [null];
+  document.title = `${it.title} · Lokalo`;
+  const photos = it.photos;
+  const fav = S.favs.has(id);
   app.innerHTML = `<div class="wrap page item-page">
-    <a class="back" href="javascript:history.back()">← ${t("common.back")}</a>
-    ${it.status !== "active" ? `<p class="notice">${t("item.paused")}</p>` : ""}
+    <nav class="crumbs" aria-label="${t("common.crumbs")}"><a href="#/explorer">${t("nav.explore")}</a>${icon("right")}<a href="#/explorer?category=${it.category}">${t("cat." + it.category)}</a>${icon("right")}<span>${esc(it.city)}</span></nav>
+    ${it.status !== "active" ? `<p class="notice">${icon("eye")}${t("item.paused")}</p>` : ""}
+    <div class="item-titlebar">
+      <h1>${esc(it.title)}</h1>
+      <div class="item-tools">
+        <button class="btn btn-ghost btn-sm" id="share">${icon("share")}<span>${t("item.share")}</span></button>
+        <button class="btn btn-ghost btn-sm fav-text ${fav ? "on" : ""}" data-fav="${id}" aria-pressed="${fav}">${icon("heart")}<span>${t("item.save")}</span></button>
+      </div>
+    </div>
+    <p class="item-sub">${rating(o.rating, o.reviews)}<span class="dot-sep"></span>${icon("pin")}${esc(it.city)} (${esc(it.postal_code)}), ${t("prov." + it.province)}</p>
+    <div class="gallery gallery-${Math.min(photos.length, 3)}">
+      ${photos.length ? photos.slice(0, 3).map((p, i) => `<button type="button" class="gal-${i}" data-ph="${i}" aria-label="${t("item.photo_n", { n: i + 1 })}"><img src="${photoUrl(p)}" alt="${i ? "" : esc(it.title)}"></button>`).join("") + (photos.length > 3 ? `<span class="gal-more">+${photos.length - 3}</span>` : "")
+        : `<div class="gal-ill" style="--bg:${ILLO_BG[it.category]}">${illo(it.category)}<span>${t("item.no_photo")}</span></div>`}
+    </div>
     <div class="item-layout">
       <div class="item-main">
-        <div class="gallery">
-          <div class="gal-main ${photos[0] ? "" : "ph-" + it.category}">${photos[0] ? `<img id="gimg" src="${photoUrl(photos[0])}" alt="${esc(it.title)}">` : `<span class="ph-emoji big" aria-hidden="true">${CATS[it.category]}</span>`}</div>
-          ${photos.length > 1 ? `<div class="gal-thumbs">${photos.map((p, i) => `<button type="button" class="${i ? "" : "on"}" data-p="${esc(p)}"><img src="${photoUrl(p)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
-        </div>
-        <p class="kicker">${t("cat." + it.category)} · ${esc(it.city)} (${esc(it.postal_code)}) · ${t("prov." + it.province)}</p>
-        <h1>${esc(it.title)}</h1>
-        <ul class="facts">
-          <li><b>${it.price_day ? money(it.price_day) + " " + t("card.day") : t("card.free")}</b></li>
-          <li>${t("item.deposit")}${colon()}<b>${it.deposit ? money(it.deposit) : t("item.none_deposit")}</b></li>
-          ${it.min_days > 1 ? `<li>${t("item.min_days")}${colon()}<b>${t("item.days", { n: it.min_days })}</b></li>` : ""}
-        </ul>
+        <section class="owner-row">
+          <a href="#/membre/${o.id}" class="owner-link">${avatar(o.name, o.avatar, "av-l")}<span><b>${t("item.owner_line", { n: esc(o.name) })}</b><small>${t("item.since", { d: dayFmt(o.since, { month: "long", year: "numeric" }) })} · ${t("item.owner_items", { n: o.items })}</small></span></a>
+        </section>
         <ul class="perks">
-          <li>${it.instant_book ? "⚡ " + t("item.instant") : "✋ " + t("item.request")}</li>
-          ${it.last_minute ? `<li>⏱️ ${t("item.lastminute")}</li>` : ""}
-          ${it.auto_promo ? `<li>🏷️ ${t("item.autopromo", { p: it.auto_promo })}</li>` : ""}
+          <li>${icon(it.instant_book ? "bolt" : "check")}<div><b>${t(it.instant_book ? "item.instant" : "item.request")}</b><small>${t(it.instant_book ? "item.instant.d" : "item.request.d")}</small></div></li>
+          ${it.last_minute ? `<li>${icon("clock")}<div><b>${t("item.lastminute")}</b><small>${t("item.lastminute.d")}</small></div></li>` : ""}
+          ${it.auto_promo ? `<li>${icon("tag")}<div><b>${t("item.autopromo", { p: it.auto_promo })}</b><small>${t("item.autopromo.d")}</small></div></li>` : ""}
+          ${it.discount_3d || it.discount_7d ? `<li>${icon("calendar")}<div><b>${t("item.long")}</b><small>${[it.discount_3d ? t("item.long3", { p: it.discount_3d }) : "", it.discount_7d ? t("item.long7", { p: it.discount_7d }) : ""].filter(Boolean).join(" · ")}</small></div></li>` : ""}
         </ul>
-        ${d.promos.length ? `<div class="promo-list"><h3>${t("item.promos")}</h3>${d.promos.map((p) => `<span class="chip chip-promo">${promoRange(p)}</span>`).join("")}</div>` : ""}
-        ${it.description ? `<h2>${t("item.description")}</h2><div class="desc">${esc(it.description).replace(/\n/g, "<br>")}</div>` : ""}
-        <h2>${t("item.availability")}</h2>
-        <div id="cal" class="calbox"></div>
-        <h2>${t("item.reviews")}</h2>
-        ${d.reviews.length ? `<ul class="reviews">${d.reviews.map((r) => `<li><div><b>${esc(r.author.split(" ")[0])}</b> ${stars(r.rating)} <span class="muted small">${dayFmt(r.created_at.slice(0, 10), { month: "long", year: "numeric" })}</span></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</li>`).join("")}</ul>` : `<p class="muted">${t("item.no_reviews")}</p>`}
+        ${it.description ? `<section class="block"><h2>${t("item.description")}</h2><div class="desc">${esc(it.description).replace(/\n/g, "<br>")}</div></section>` : ""}
+        <section class="block"><h2>${t("item.good_to_know")}</h2>
+          <dl class="facts">
+            <div><dt>${t("item.price")}</dt><dd>${it.price_day ? money(it.price_day) + " " + t("card.day") : t("card.free")}</dd></div>
+            <div><dt>${t("item.deposit")}</dt><dd>${it.deposit ? money(it.deposit) : t("item.none_deposit")}</dd></div>
+            <div><dt>${t("item.min_days")}</dt><dd>${t("item.days", { n: it.min_days })}</dd></div>
+            <div><dt>${t("item.pickup")}</dt><dd>${esc(it.city)} (${esc(it.postal_code)})</dd></div>
+          </dl>
+          ${d.promos.length ? `<div class="promo-chips">${d.promos.map((p) => `<span class="pchip">${icon("tag")}${promoRange(p)}</span>`).join("")}</div>` : ""}
+        </section>
+        <section class="block" id="avail"><h2>${t("item.availability")}</h2><p class="muted">${t("item.pick_help")}</p><div id="cal" class="calbox"></div></section>
+        <section class="block"><h2>${t("item.reviews")} ${o.reviews ? `<span class="h-count">${rating(o.rating, o.reviews)}</span>` : ""}</h2>
+          ${d.reviews.length ? `<ul class="reviews">${d.reviews.map((r) => `<li>${avatar(r.author, "", "av-s")}<div><div class="rv-head"><b>${esc(r.author.split(" ")[0])}</b>${rating(r.rating)}<small>${dayFmt(r.created_at, { month: "long", year: "numeric" })}</small></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</div></li>`).join("")}</ul>` : hint(t("item.no_reviews"), it.category)}
+        </section>
       </div>
-      <aside class="item-side">
-        <div class="book-box" id="bb"></div>
-        <a class="owner-card" href="#/membre/${o.id}">
-          <span class="avatar" aria-hidden="true">${esc(o.name[0] || "?")}</span>
-          <span><span class="muted small">${t("item.owner")}</span><br><b>${esc(o.name)}</b> ${stars(o.rating)}<br><span class="muted small">${esc(o.city)} · ${t("item.since", { d: dayFmt(o.since.slice(0, 10), { month: "long", year: "numeric" }) })}</span></span>
-        </a>
-      </aside>
-    </div></div>`;
-  $$(".gal-thumbs button").forEach((b) => b.onclick = () => { $("#gimg").src = photoUrl(b.dataset.p); $$(".gal-thumbs button").forEach((x) => x.classList.toggle("on", x === b)); });
+      <aside class="item-side"><div class="book" id="bb"></div><p class="side-note">${icon("shield")}${t("item.trust")}</p></aside>
+    </div>
+    ${d.similar.length ? `<section class="sec"><div class="sec-head"><h2>${t("item.similar")}</h2>${railArrows()}</div>${rail(d.similar)}</section>` : ""}
+  </div>
+  ${d.mine ? "" : `<div class="m-bookbar"><div>${it.price_day ? `<b>${money(it.price_day)}</b> ${t("card.day")}` : `<b>${t("card.free")}</b>`}<small id="mbsel">${t("item.pick_short")}</small></div><a class="btn btn-ink" href="#bb" id="mbgo">${t("item.choose")}</a></div>`}`;
 
-  const inRange = (day) => sel.a && (day === sel.a || (sel.b && day >= sel.a && day <= sel.b));
+  wireRails(app);
+  $("#share").onclick = async () => {
+    const url = location.href;
+    try { if (navigator.share) await navigator.share({ title: it.title, url }); else { await navigator.clipboard.writeText(url); toast(t("item.copied")); } } catch {}
+  };
+  $$(".gallery [data-ph]").forEach((b) => b.onclick = () => lightbox(photos, +b.dataset.ph));
+
+  const selCls = (day) => {
+    if (!sel.a) return "";
+    const e = sel.b || sel.a;
+    if (day === sel.a && day === e) return "sel sel-one";
+    if (day === sel.a) return "sel sel-a";
+    if (day === e) return "sel sel-b";
+    return day > sel.a && day < e ? "sel-mid" : "";
+  };
   const redraw = calendar($("#cal"), days, {
-    mode: "pick", sel: inRange,
+    mode: "pick", sel: selCls,
     onPick(day, render) {
       if (d.mine) return;
       if (!sel.a || sel.b || day < sel.a) { sel.a = day; sel.b = null; }
@@ -327,85 +561,169 @@ async function pageItem(id, q) {
         if (ok) sel.b = day; else { sel.a = day; sel.b = null; }
       }
       render(); box();
-      if (sel.b && window.innerWidth < 980) $("#bb").scrollIntoView({ behavior: "smooth", block: "start" });
     },
   });
 
   async function box() {
     const bb = $("#bb");
-    if (d.mine) { bb.innerHTML = `<p>${t("item.mine")}</p><a class="btn btn-green wide" href="#/espace/objet/${it.id}">${t("item.edit")}</a>`; return; }
-    const priceHead = `<div class="bb-price">${it.price_day ? `<b>${money(it.price_day)}</b> ${t("card.day")}` : `<b>${t("card.free")}</b>`}</div>`;
-    const lm = it.last_minute || days.get(tm)?.state === "free"
-      ? `<div class="lm"><p class="small"><b>⏱️ ${t("item.lm")}</b> — ${t("item.lm.help")}</p><div class="row-btns">
-          ${it.last_minute && days.get(d.today)?.state === "free" ? `<button type="button" class="btn btn-ghost btn-sm" data-lm="${d.today}">${t("item.lm.today")}${days.get(d.today).percent ? ` -${days.get(d.today).percent}%` : ""}</button>` : ""}
-          ${days.get(tm)?.state === "free" ? `<button type="button" class="btn btn-ghost btn-sm" data-lm="${tm}">${t("item.lm.tomorrow")}${days.get(tm).percent ? ` -${days.get(tm).percent}%` : ""}</button>` : ""}
-        </div></div>` : "";
-    if (!sel.a) { bb.innerHTML = `${priceHead}<p class="muted">${t("item.pick")}</p>${lm}`; wireLm(); return; }
+    if (d.mine) { bb.innerHTML = `<p>${t("item.mine")}</p><a class="btn btn-ink wide" href="#/espace/objet/${it.id}">${icon("edit")}${t("item.edit")}</a>`; return; }
+    const head = `<div class="book-price">${it.price_day ? `<b>${money(it.price_day)}</b><span>${t("card.day")}</span>` : `<b>${t("card.free")}</b>`}</div>`;
     const end = sel.b || sel.a;
-    bb.innerHTML = `${priceHead}<p class="sel-line">${sel.b && sel.b !== sel.a ? t("item.selected", { a: dayFmt(sel.a), b: dayFmt(sel.b) }) : t("item.selected1", { a: dayFmt(sel.a) })}</p>${!sel.b ? `<p class="muted small">${t("item.pick_end")}</p>` : ""}<div id="qt">${loading()}</div>`;
+    const dates = `<div class="book-dates" role="group" aria-label="${t("item.dates")}">
+      <button type="button" class="bd" data-goto="cal"><span>${t("search.from")}</span><b>${sel.a ? dayFmt(sel.a) : t("item.add_date")}</b></button>
+      <button type="button" class="bd" data-goto="cal"><span>${t("search.to")}</span><b>${end ? dayFmt(end) : t("item.add_date")}</b></button></div>`;
+    const lmFree = (day) => days.get(day)?.state === "free";
+    const lm = (it.last_minute && lmFree(d.today)) || lmFree(tm)
+      ? `<div class="lm"><p class="lm-t">${icon("clock")}${t("item.lm.title")}</p><p class="lm-d">${t("item.lm.help")}</p><div class="lm-btns">
+          ${it.last_minute && lmFree(d.today) ? `<button type="button" class="pill-btn" data-lm="${d.today}">${t("item.lm.today")}${days.get(d.today).percent ? ` <em>−${days.get(d.today).percent} %</em>` : ""}</button>` : ""}
+          ${lmFree(tm) ? `<button type="button" class="pill-btn" data-lm="${tm}">${t("item.lm.tomorrow")}${days.get(tm).percent ? ` <em>−${days.get(tm).percent} %</em>` : ""}</button>` : ""}
+        </div></div>` : "";
+    $("#mbsel") && ($("#mbsel").textContent = sel.a ? (sel.b && sel.b !== sel.a ? `${dayFmt(sel.a)} → ${dayFmt(sel.b)}` : dayFmt(sel.a)) : t("item.pick_short"));
+    if (!sel.a) { bb.innerHTML = `${head}${dates}<p class="muted small">${t("item.pick")}</p>${lm}`; wire(); return; }
+    bb.innerHTML = `${head}${dates}<div id="qt">${loading()}</div>`;
+    wire();
     try {
       const r = await api(`/api/items/${id}/quote?start=${sel.a}&end=${end}`);
-      const qd = r.quote;
-      const n = qd.days.length;
+      const qd = r.quote, n = qd.days.length;
       $("#qt").innerHTML = `<dl class="qt">
           ${it.price_day ? `<div><dt>${t("item.price_days", { p: money(it.price_day), n })}</dt><dd>${money(qd.full)}</dd></div>` : ""}
-          ${qd.discount ? `<div class="disc"><dt>${t("item.discount")}</dt><dd>−${money(qd.discount)}</dd></div>` : ""}
-          <div class="tot"><dt>${t("item.total")}</dt><dd>${qd.total ? money(qd.total) : t("card.free")}</dd></div>
+          ${qd.promo_discount ? `<div class="disc"><dt>${t("item.promo_disc")}</dt><dd>−${money(qd.promo_discount)}</dd></div>` : ""}
+          ${qd.long_discount ? `<div class="disc"><dt>${t("item.long_disc", { p: qd.long_percent })}</dt><dd>−${money(qd.long_discount)}</dd></div>` : ""}
+          ${qd.fee ? `<div><dt>${t("item.fee", { p: qd.fee_percent })} <button type="button" class="info" aria-label="${t("item.fee.why")}" title="${t("item.fee.why")}">${icon("help")}</button></dt><dd>${money(qd.fee)}</dd></div>` : ""}
+          <div class="tot"><dt>${t("item.total")}</dt><dd>${qd.to_pay ? money(qd.to_pay) : t("card.free")}</dd></div>
         </dl>
-        ${qd.deposit ? `<p class="small muted">${t("item.deposit_note", { d: money(qd.deposit) })}</p>` : ""}
-        ${S.me ? `<form id="bf"><label class="field"><span>${t("item.message")}</span><textarea name="message" rows="3" maxlength="1500" placeholder="${t("item.message.ph")}"></textarea></label>
-          <button class="btn btn-green wide" ${r.available ? "" : "disabled"}>${it.instant_book ? t("item.book") : t("item.ask")}</button></form>
-          ${r.available ? "" : `<p class="err">${t("item.unavailable")}</p>`}`
-        : `<a class="btn btn-green wide" href="#/connexion?next=${encodeURIComponent("/objet/" + id)}">${t("item.login_to_book")}</a>`}
-        <p class="small muted">${t("item.pay_note")}</p>`;
-      const bf = $("#bf");
-      if (bf) bf.onsubmit = async (e) => {
-        e.preventDefault();
-        const btn = bf.querySelector("button"); btn.disabled = true;
-        try {
-          const res = await api("/api/bookings", { method: "POST", json: { item_id: id, start_day: sel.a, end_day: end, message: bf.message.value } });
-          sessionStorage.setItem("lk_flash", res.status === "accepted" ? t("bk.done.instant") : t("bk.done.sent"));
-          location.hash = "#/reservation/" + res.id;
-        } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
+        ${qd.deposit ? `<p class="small muted dep">${icon("lock")}${t("item.deposit_note", { d: money(qd.deposit) })}</p>` : ""}
+        ${r.available ? `<div class="book-actions">
+            <button class="btn btn-ink wide" id="booknow">${it.instant_book ? t("item.book") : t("item.ask")}</button>
+            <button class="btn btn-line wide" id="tocart">${icon("bag")}${t("cart.add")}</button></div>
+          <p class="small muted center">${t(it.instant_book ? "item.after_instant" : "item.after_request")}</p>`
+        : `<p class="err">${t("item.unavailable")}</p>`}`;
+      const line = { item_id: id, title: it.title, photo: photos[0] || null, category: it.category, city: it.city, start: sel.a, end, price_day: it.price_day, instant: it.instant_book };
+      const tc = $("#tocart");
+      if (tc) tc.onclick = () => { addToCart(line); toast(t("cart.added")); tc.innerHTML = `${icon("check")}${t("cart.in")}`; tc.onclick = () => (location.hash = "#/panier"); };
+      const bn = $("#booknow");
+      if (bn) bn.onclick = () => {
+        if (!S.me) { addToCart(line); location.hash = "#/connexion?next=/panier"; return; }
+        addToCart(line); location.hash = "#/panier?focus=" + id;
       };
     } catch (err) { $("#qt").innerHTML = `<p class="err">${errText(err)}</p>`; }
-    wireLm();
   }
-  function wireLm() { $$("[data-lm]").forEach((b) => b.onclick = () => { sel.a = sel.b = b.dataset.lm; redraw(); box(); if (window.innerWidth < 980) $("#bb").scrollIntoView({ behavior: "smooth", block: "start" }); }); }
+  function wire() {
+    $$("[data-lm]").forEach((b) => b.onclick = () => { sel.a = sel.b = b.dataset.lm; redraw(); box(); });
+    $$("[data-goto]").forEach((b) => b.onclick = () => $("#avail").scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+  const mb = $("#mbgo");
+  if (mb) mb.onclick = (e) => { e.preventDefault(); (sel.a ? $("#bb") : $("#avail")).scrollIntoView({ behavior: "smooth", block: "start" }); };
   const pre = q.get("start");
   if (pre && days.get(pre)?.state === "free") { sel.a = pre; const e = q.get("end"); if (e && e >= pre) sel.b = e; redraw(); }
   box();
 }
 
+function lightbox(photos, i) {
+  const el = document.createElement("div");
+  el.className = "lightbox"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+  const draw = () => el.innerHTML = `<button class="lb-x icon-btn" aria-label="${t("common.close")}">${icon("close")}</button>
+    <button class="lb-p icon-btn" aria-label="${t("cal.prev")}">${icon("left")}</button><img src="${photoUrl(photos[i])}" alt=""><button class="lb-n icon-btn" aria-label="${t("cal.next")}">${icon("right")}</button><span class="lb-c">${i + 1} / ${photos.length}</span>`;
+  const go = (d) => { i = (i + d + photos.length) % photos.length; draw(); bind(); };
+  const close = () => { el.remove(); document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape") close(); if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); };
+  const bind = () => { $(".lb-x", el).onclick = close; $(".lb-p", el).onclick = () => go(-1); $(".lb-n", el).onclick = () => go(1); $(".lb-x", el).focus(); };
+  draw(); document.body.append(el); bind(); document.addEventListener("keydown", key);
+  el.addEventListener("click", (e) => { if (e.target === el) close(); });
+}
+
+// ---------- Panier ----------
+async function pageCart(q) {
+  app.innerHTML = `<div class="wrap page narrow-page"><h1>${t("cart.title")}</h1><div id="cl">${loading()}</div></div>`;
+  if (!S.cart.length) {
+    $("#cl").innerHTML = empty(t("cart.empty.t"), t("cart.empty"), `<a class="btn btn-ink" href="#/explorer">${t("nav.explore")}</a>`, "moving");
+    return;
+  }
+  const quotes = await Promise.all(S.cart.map((l) => api(`/api/items/${l.item_id}/quote?start=${l.start}&end=${l.end}`).catch(() => null)));
+  const total = quotes.reduce((s, r) => s + (r && r.available ? r.quote.to_pay : 0), 0);
+  const fees = quotes.reduce((s, r) => s + (r && r.available ? r.quote.fee : 0), 0);
+  const deposits = quotes.reduce((s, r) => s + (r && r.available ? r.quote.deposit : 0), 0);
+  $("#cl").innerHTML = `<div class="cart-layout"><form id="cf" class="cart-lines">
+    ${S.cart.map((l, i) => { const r = quotes[i]; const ok = r && r.available; return `<div class="cart-line ${ok ? "" : "ko"} ${q.get("focus") === l.item_id ? "focus" : ""}">
+      <a class="cl-img" href="#/objet/${l.item_id}" style="--bg:${ILLO_BG[l.category]}">${l.photo ? `<img src="${photoUrl(l.photo)}" alt="">` : illo(l.category)}</a>
+      <div class="cl-body">
+        <div class="cl-top"><a href="#/objet/${l.item_id}"><b>${esc(l.title)}</b></a><button type="button" class="icon-btn icon-btn-s" data-rm="${i}" aria-label="${t("cart.remove")}">${icon("trash")}</button></div>
+        <p class="muted small">${icon("calendar")}${l.start === l.end ? dayFmt(l.start) : `${dayFmt(l.start)} → ${dayFmt(l.end)}`} · ${esc(l.city)} · ${l.instant ? t("card.instant") : t("cart.needs_ok")}</p>
+        ${ok ? `<p class="cl-price">${money(r.quote.to_pay)}${r.quote.discount ? ` <span class="red small">−${money(r.quote.discount)}</span>` : ""}</p>
+          <label class="field cl-msg"><span class="field-l">${t("item.message")}</span><textarea name="m${i}" rows="2" maxlength="1500" placeholder="${t("item.message.ph")}"></textarea></label>`
+        : `<p class="err">${t("item.unavailable")}</p>`}
+      </div></div>`; }).join("")}
+  </form>
+  <aside class="cart-sum">
+    <h2>${t("bk.summary")}</h2>
+    <dl class="qt">
+      <div><dt>${t("cart.lines", { n: quotes.filter((r) => r && r.available).length })}</dt><dd>${money(total - fees)}</dd></div>
+      ${fees ? `<div><dt>${t("cart.fees")}</dt><dd>${money(fees)}</dd></div>` : ""}
+      <div class="tot"><dt>${t("item.total")}</dt><dd>${money(total)}</dd></div>
+    </dl>
+    ${deposits ? `<p class="small muted dep">${icon("lock")}${t("cart.deposits", { d: money(deposits) })}</p>` : ""}
+    <button class="btn btn-ink wide" id="send" ${quotes.some((r) => r && r.available) ? "" : "disabled"}>${S.me ? t("cart.send") : t("item.login_to_book")}</button>
+    <p class="small muted">${t("cart.how")}</p>
+  </aside></div>`;
+  $$("[data-rm]").forEach((b) => b.onclick = () => { S.cart.splice(+b.dataset.rm, 1); saveCart(); pageCart(q); });
+  $("#send").onclick = async (e) => {
+    if (!S.me) { location.hash = "#/connexion?next=/panier"; return; }
+    const btn = e.currentTarget; btn.disabled = true;
+    const f = formData($("#cf"));
+    const lines = S.cart.map((l, i) => ({ item_id: l.item_id, start_day: l.start, end_day: l.end, message: f["m" + i] || "" })).filter((_, i) => quotes[i] && quotes[i].available);
+    try {
+      const r = await api("/api/bookings/batch", { method: "POST", json: { lines } });
+      const ok = r.results.filter((x) => x.id);
+      const sent = new Set(ok.map((x) => x.item_id));
+      S.cart = S.cart.filter((l) => !sent.has(l.item_id)); saveCart();
+      await refreshMe(); header();
+      const bad = r.results.filter((x) => x.error);
+      app.innerHTML = `<div class="wrap page narrow-page"><div class="done">
+        ${illo("party", "done-illo")}<h1>${t(ok.length ? "cart.done.t" : "cart.fail.t")}</h1>
+        <p class="lead">${t("cart.done", { n: ok.length })}</p>
+        ${bad.length ? `<p class="err">${bad.map((x) => errText({ message: x.error })).join(" · ")}</p>` : ""}
+        <div class="row-btns center-btns">${ok.length === 1 ? `<a class="btn btn-ink" href="#/reservation/${ok[0].id}">${t("cart.see_one")}</a>` : ""}<a class="btn ${ok.length === 1 ? "btn-line" : "btn-ink"}" href="#/espace?tab=rentals">${t("cart.see_all")}</a></div>
+      </div></div>`;
+    } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
+  };
+}
+
+// ---------- Membre ----------
 async function pageMember(id) {
-  app.innerHTML = loading();
-  const [d, list] = await Promise.all([api(`/api/users/${id}`), api(`/api/items?owner=${id}`)]);
+  app.innerHTML = `<div class="wrap page">${loading()}</div>`;
+  const [d, list] = await Promise.all([api(`/api/users/${id}`), api(`/api/items?owner=${id}&per=60`)]);
   const u = d.user;
   app.innerHTML = `<div class="wrap page">
-    <div class="member-head"><span class="avatar big" aria-hidden="true">${esc(u.name[0] || "?")}</span>
-      <div><h1>${esc(u.name)}</h1><p class="muted">${esc(u.city)} · ${t("item.since", { d: dayFmt(u.since.slice(0, 10), { month: "long", year: "numeric" }) })} ${u.reviews ? "· " + stars(u.rating) + " " + t("common.reviews_n", { n: u.reviews }) : ""}</p>${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div></div>
-    <h2>${t("user.items")}</h2>${list.items.length ? grid(list.items) : `<p class="muted">${t("user.none")}</p>`}
-    <h2>${t("user.reviews")}</h2>${d.reviews.length ? `<ul class="reviews">${d.reviews.map((r) => `<li><div><b>${esc(r.author)}</b> ${stars(r.rating)} <span class="muted small">${esc(r.item || "")}</span></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</li>`).join("")}</ul>` : `<p class="muted">${t("item.no_reviews")}</p>`}
+    <div class="member-head">${avatar(u.name, u.avatar, "av-xl")}
+      <div><h1>${esc(u.name)}</h1><p class="muted">${icon("pin")}${esc(u.city)} · ${t("item.since", { d: dayFmt(u.since, { month: "long", year: "numeric" }) })}</p><p>${rating(u.rating, u.reviews)}</p>${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ""}</div></div>
+    <section class="sec"><div class="sec-head"><h2>${t("user.items", { n: esc(u.name) })}</h2></div>${list.items.length ? grid(list.items) : hint(t("user.none"), "diy")}</section>
+    <section class="sec"><h2>${t("user.reviews")}</h2>${d.reviews.length ? `<ul class="reviews">${d.reviews.map((r) => `<li>${avatar(r.author, "", "av-s")}<div><div class="rv-head"><b>${esc(r.author)}</b>${rating(r.rating)}<small>${esc(r.item || "")}</small></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</div></li>`).join("")}</ul>` : hint(t("item.no_reviews"), "party")}</section>
   </div>`;
 }
 
+// ---------- Connexion ----------
+function authShell(inner, art = "diy") {
+  return `<div class="auth"><div class="auth-art" aria-hidden="true"><div class="bubble">${t("auth.bubble")}</div>${illo(art)}</div><div class="auth-card">${inner}</div></div>`;
+}
 function pageAuth(mode, q) {
   const next = q.get("next") || "/espace";
   if (S.me) { location.hash = "#" + next; return; }
   const signup = mode === "signup";
-  app.innerHTML = `<div class="wrap auth"><form class="auth-card" id="af" novalidate>
+  app.innerHTML = authShell(`<form id="af" novalidate>
     <h1>${t(signup ? "auth.signup.title" : "auth.login.title")}</h1>
-    ${signup ? `<label class="field"><span>${t("auth.name")}</span><input name="name" required autocomplete="name"></label>` : ""}
-    <label class="field"><span>${t("auth.email")}</span><input name="email" type="email" required autocomplete="email"></label>
-    <label class="field"><span>${t("auth.password")}</span><input name="password" type="password" required minlength="${signup ? 8 : 1}" autocomplete="${signup ? "new-password" : "current-password"}">${signup ? `<small>${t("auth.password.help")}</small>` : ""}</label>
-    ${signup ? cityField("city", "", "postal_code", "", false) : ""}
+    <p class="muted">${t(signup ? "auth.signup.lead" : "auth.login.lead")}</p>
+    ${signup ? field(t("auth.name"), `<input name="name" required autocomplete="name">`) : ""}
+    ${field(t("auth.email"), `<input name="email" type="email" required autocomplete="email">`)}
+    ${field(t("auth.password"), `<div class="pw"><input name="password" type="password" required minlength="${signup ? 8 : 1}" autocomplete="${signup ? "new-password" : "current-password"}"><button type="button" class="pw-eye" aria-label="${t("auth.show")}">${icon("eye")}</button></div>`, signup ? t("auth.password.help") : "")}
+    ${signup ? cityField("", "", false) : `<a class="small forgot" href="#/mot-de-passe-oublie">${t("auth.forgot")}</a>`}
     <p class="err" id="aerr" role="alert"></p>
-    <button class="btn btn-green wide">${t(signup ? "auth.signup" : "auth.login")}</button>
-    <p class="small center">${t(signup ? "auth.to_login" : "auth.to_signup")}</p>
+    <button class="btn btn-ink wide">${t(signup ? "auth.signup" : "auth.login")}</button>
+    <p class="small center switch">${t(signup ? "auth.to_login" : "auth.to_signup")}</p>
     ${signup ? `<p class="small muted center">${t("auth.terms")}</p>` : ""}
-  </form></div>`;
+  </form>`, signup ? "garden" : "diy");
   const f = $("#af");
-  $$(".small a", f).forEach((a) => a.href += "?next=" + encodeURIComponent(next));
+  $$(".switch a", f).forEach((a) => a.href += "?next=" + encodeURIComponent(next));
+  $(".pw-eye", f).onclick = (e) => { const i = f.password; i.type = i.type === "password" ? "text" : "password"; e.currentTarget.classList.toggle("on"); };
   if (signup) wireCity(f);
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -417,110 +735,163 @@ function pageAuth(mode, q) {
     } catch (err) { $("#aerr").textContent = errText(err); btn.disabled = false; }
   };
 }
+function pageForgot() {
+  app.innerHTML = authShell(`<form id="ff"><h1>${t("auth.forgot.title")}</h1><p class="muted">${t("auth.forgot.lead")}</p>
+    ${field(t("auth.email"), `<input name="email" type="email" required autocomplete="email">`)}
+    <p class="err" id="ferr" role="alert"></p><button class="btn btn-ink wide">${t("auth.forgot.send")}</button>
+    <p class="small center"><a href="#/connexion">${t("common.back")}</a></p></form>`, "other");
+  $("#ff").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("/api/auth/forgot", { method: "POST", json: formData(e.target), auth: false });
+      $(".auth-card").innerHTML = `<h1>${t("auth.forgot.sent.t")}</h1><p>${t(r.email_enabled ? "auth.forgot.sent" : "auth.forgot.off")}</p><a class="btn btn-line" href="#/connexion">${t("auth.login")}</a>`;
+    } catch (err) { $("#ferr").textContent = errText(err); }
+  };
+}
+function pageReset(q) {
+  app.innerHTML = authShell(`<form id="rf"><h1>${t("auth.reset.title")}</h1>
+    ${field(t("auth.new_password"), `<input name="password" type="password" required minlength="8" autocomplete="new-password">`, t("auth.password.help"))}
+    <p class="err" id="rerr" role="alert"></p><button class="btn btn-ink wide">${t("auth.reset.save")}</button></form>`, "other");
+  $("#rf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/auth/reset", { method: "POST", json: { token: q.get("token"), password: e.target.password.value }, auth: false }); await refreshMe(); toast(t("auth.reset.done")); location.hash = "#/espace"; }
+    catch (err) { $("#rerr").textContent = errText(err); }
+  };
+}
 
-// ----- Espace personnel -----
-const TABS = ["overview", "items", "requests", "rentals", "profile"];
+// ---------- Espace personnel ----------
+const TABS = [["overview", "home"], ["items", "box"], ["requests", "inbox"], ["rentals", "calendar"], ["messages", "chat"], ["favorites", "heart"], ["earnings", "euro"], ["settings", "settings"]];
+const statusPill = (s) => `<span class="st st-${s}">${t("bk.status." + s)}</span>`;
 function bookingRow(b, role) {
   const other = role === "owner" ? t("bk.with_renter", { n: esc(b.renter_name) }) : t("bk.with_owner", { n: esc(b.owner_name) });
-  const actions = role === "owner" && b.status === "pending"
-    ? `<button class="btn btn-green btn-sm" data-act="accept" data-id="${b.id}">${t("bk.accept")}</button><button class="btn btn-ghost btn-sm" data-act="decline" data-id="${b.id}">${t("bk.decline")}</button>` : "";
-  return `<li class="bk-row">
-    <a class="bk-thumb ${b.item_photo ? "" : "ph-x"}" href="#/reservation/${b.id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="" loading="lazy">` : "🧰"}</a>
-    <div class="bk-info"><a href="#/reservation/${b.id}"><b>${esc(b.item_title)}</b></a>
-      <span class="muted small">${other} · ${t("bk.dates", { a: dayFmt(b.start_day), b: dayFmt(b.end_day) })} · ${b.total ? money(b.total) : t("card.free")}</span>
-      <span><span class="pill pill-${b.status}">${t("bk.status." + b.status)}</span>${b.last_minute && b.status === "pending" ? ` <span class="pill pill-lm">⏱️ ${t("bk.lastminute")}</span>` : ""}${b.unread ? ` <span class="pill pill-msg">✉ ${b.unread}</span>` : ""}</span>
+  const acts = role === "owner" && b.status === "pending"
+    ? `<button class="btn btn-ink btn-sm" data-act="accept" data-id="${b.id}">${t("bk.accept")}</button><button class="btn btn-ghost btn-sm" data-act="decline" data-id="${b.id}">${t("bk.decline")}</button>` : "";
+  return `<li class="row-item">
+    <a class="ri-img" href="#/reservation/${b.id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="" loading="lazy">` : icon("box")}</a>
+    <div class="ri-body"><a href="#/reservation/${b.id}"><b>${esc(b.item_title)}</b></a>
+      <span class="muted small">${other} · ${b.start_day === b.end_day ? dayFmt(b.start_day) : `${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}`} · ${b.total ? money(b.total + (role === "renter" ? b.fee : 0)) : t("card.free")}</span>
+      <span class="ri-tags">${statusPill(b.status)}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
     </div>
-    <div class="bk-acts">${actions}<a class="btn btn-ghost btn-sm" href="#/reservation/${b.id}">${t("bk.open")}</a></div></li>`;
+    <div class="ri-acts">${acts}<a class="btn btn-ghost btn-sm" href="#/reservation/${b.id}">${t("bk.open")}</a></div></li>`;
 }
 function wireBookingActions(root, after) {
   $$("[data-act]", root).forEach((b) => b.onclick = async () => {
     b.disabled = true;
-    try { await api(`/api/bookings/${b.dataset.id}/action`, { method: "POST", json: { action: b.dataset.act } }); await refreshMe(); header(); after(); }
+    try { await api(`/api/bookings/${b.dataset.id}/action`, { method: "POST", json: { action: b.dataset.act } }); toast(t("bk.done." + b.dataset.act)); await refreshMe(); paintCounts(); after(); }
     catch (e) { toast(errText(e), "err"); b.disabled = false; }
   });
 }
 
 async function pageSpace(q) {
   if (!S.me) { location.hash = "#/connexion?next=/espace"; return; }
-  const tab = TABS.includes(q.get("tab")) ? q.get("tab") : "overview";
-  app.innerHTML = `<div class="wrap page">
-    <div class="space-head"><div><h1>${t("dash.hello", { name: esc(S.me.name.split(" ")[0]) })}</h1><p class="muted">${t("dash.lead")}</p></div>
-      <div class="row-btns"><a class="btn btn-sun" href="#/espace/objet/nouveau">+ ${t("dash.add")}</a><button class="btn btn-ghost" id="lo">${t("nav.logout")}</button></div></div>
-    <nav class="tabs" role="tablist">${TABS.map((k) => `<a role="tab" aria-selected="${k === tab}" class="${k === tab ? "on" : ""}" href="#/espace?tab=${k}">${t("dash.tab." + k)}${k === "requests" && S.pending ? ` <b class="badge">${S.pending}</b>` : ""}</a>`).join("")}</nav>
-    <div id="tab">${loading()}</div></div>`;
-  $("#lo").onclick = async () => { await api("/api/auth/logout", { method: "POST", json: {} }); S.me = null; location.hash = "#/"; };
+  const tab = TABS.some(([k]) => k === q.get("tab")) ? q.get("tab") : "overview";
+  app.innerHTML = `<div class="wrap page space">
+    <aside class="space-nav"><div class="space-me">${avatar(S.me.name, S.me.avatar, "av-l")}<div><b>${esc(S.me.name)}</b><small>${esc(S.me.city || S.me.email)}</small></div></div>
+      <nav aria-label="${t("nav.space")}">${TABS.map(([k, ic]) => `<a href="#/espace?tab=${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${icon(ic)}<span>${t("dash.tab." + k)}</span>${k === "requests" ? `<b class="cnt cnt-in" data-cnt="pending" hidden></b>` : k === "messages" ? `<b class="cnt cnt-in" data-cnt="unread" hidden></b>` : ""}</a>`).join("")}</nav>
+      <a class="btn btn-sun wide" href="#/espace/objet/nouveau">${icon("plus")}${t("dash.add")}</a>
+    </aside>
+    <div class="space-main" id="tab">${loading()}</div></div>`;
+  paintCounts();
   const el = $("#tab");
   const reload = () => pageSpace(q);
+  const H = (title, extra = "") => `<div class="space-title"><h1>${title}</h1>${extra}</div>`;
 
   if (tab === "overview") {
     const [mine, req, rent] = await Promise.all([api("/api/my/items"), api("/api/bookings?role=owner"), api("/api/bookings?role=renter")]);
     const pending = req.bookings.filter((b) => b.status === "pending");
-    const upcoming = [...req.bookings, ...rent.bookings].filter((b) => b.status === "accepted").sort((a, b) => a.start_day.localeCompare(b.start_day));
+    const upcoming = [...req.bookings.map((b) => [b, "owner"]), ...rent.bookings.map((b) => [b, "renter"])].filter(([b]) => b.status === "accepted").sort((a, b) => a[0].start_day.localeCompare(b[0].start_day));
     const earned = mine.items.reduce((s, i) => s + i.earned, 0);
     const sugg = mine.items.filter((i) => i.suggest_promo);
-    el.innerHTML = `
-      <div class="stats">
-        <div><b>${mine.items.filter((i) => i.status === "active").length}</b><span>${t("dash.stat.items")}</span></div>
-        <div class="${pending.length ? "hot" : ""}"><b>${pending.length}</b><span>${t("dash.stat.pending")}</span></div>
-        <div><b>${upcoming.length}</b><span>${t("dash.stat.upcoming")}</span></div>
-        <div><b>${money(earned)}</b><span>${t("dash.stat.earned")}</span></div>
-      </div>
-      ${sugg.length ? `<section class="panel panel-sun"><h2>🏷️ ${t("dash.tomorrow")}</h2><p class="muted">${t("dash.tomorrow.lead")} <b>${dayFmt(mine.tomorrow, { weekday: "long", day: "numeric", month: "long" })}</b></p>
-        <ul class="sugg">${sugg.map((i) => `<li><span><b>${esc(i.title)}</b> <span class="muted small">${money(i.price_day)} ${t("card.day")}</span></span>
-          <span class="row-btns">${[10, 20, 30].map((p) => `<button class="btn btn-sm ${p === 20 ? "btn-sun" : "btn-ghost"}" data-promo="${i.id}" data-p="${p}">${t("dash.promo_for_tomorrow", { p })} · ${money(Math.round(i.price_day * (100 - p) / 100))}</button>`).join("")}</span></li>`).join("")}</ul></section>` : ""}
-      <section class="panel"><h2>${t("dash.todo")}</h2>${pending.length ? `<ul class="bk-list">${pending.map((b) => bookingRow(b, "owner")).join("")}</ul>` : `<p class="muted">${t("dash.todo.none")}</p>`}</section>
-      ${upcoming.length ? `<section class="panel"><h2>${t("dash.stat.upcoming")}</h2><ul class="bk-list">${upcoming.slice(0, 6).map((b) => bookingRow(b, b.owner_id === S.me.id ? "owner" : "renter")).join("")}</ul></section>` : ""}
-      ${!mine.items.length ? empty(t("dash.items.none"), `<a class="btn btn-green" href="#/espace/objet/nouveau">${t("dash.items.first")}</a>`) : ""}`;
+    el.innerHTML = `${H(t("dash.hello", { name: esc(S.me.name.split(" ")[0]) }))}
+      <p class="summary">${t("dash.summary", { items: mine.items.filter((i) => i.status === "active").length, pending: pending.length, upcoming: upcoming.length, earned: money(earned) })}</p>
+      ${sugg.length ? `<section class="panel panel-sun"><div class="panel-head">${icon("tag")}<div><h2>${t("dash.tomorrow")}</h2><p>${t("dash.tomorrow.lead")} <b>${dayFmt(mine.tomorrow, { weekday: "long", day: "numeric", month: "long" })}</b></p></div></div>
+        <ul class="sugg">${sugg.map((i) => `<li><span class="sugg-t"><b>${esc(i.title)}</b><small>${money(i.price_day)} ${t("card.day")}</small></span>
+          <span class="sugg-b">${[10, 20, 30].map((p) => `<button class="pill-btn ${p === 20 ? "on" : ""}" data-promo="${i.id}" data-p="${p}">−${p} % · ${money(Math.round(i.price_day * (100 - p) / 100))}</button>`).join("")}</span></li>`).join("")}</ul></section>` : ""}
+      <section class="panel"><h2>${t("dash.todo")}</h2>${pending.length ? `<ul class="rows">${pending.map((b) => bookingRow(b, "owner")).join("")}</ul>` : hint(t("dash.todo.none"), "other", `<a class="more-link" href="#/espace?tab=items">${t("dash.tab.items")} ${icon("arrow")}</a>`)}</section>
+      <section class="panel"><h2>${t("dash.upcoming")}</h2>${upcoming.length ? `<ul class="rows">${upcoming.slice(0, 6).map(([b, role]) => bookingRow(b, role)).join("")}</ul>` : hint(t("dash.upcoming.none"), "camping", `<a class="more-link" href="#/explorer">${t("nav.explore")} ${icon("arrow")}</a>`)}</section>
+      ${!mine.items.length ? `<section class="panel panel-start">${illo("moving", "start-illo")}<div><h2>${t("dash.start.t")}</h2><p>${t("dash.start")}</p><a class="btn btn-ink" href="#/espace/objet/nouveau">${t("dash.items.first")}</a></div></section>` : ""}`;
     wireBookingActions(el, reload);
     $$("[data-promo]", el).forEach((b) => b.onclick = async () => {
       b.disabled = true;
-      try {
-        await api(`/api/items/${b.dataset.promo}/promos`, { method: "POST", json: { start_day: mine.tomorrow, end_day: mine.tomorrow, percent: Number(b.dataset.p) } });
-        toast(t("dash.promo_done", { p: b.dataset.p })); reload();
-      } catch (e) { toast(errText(e), "err"); b.disabled = false; }
+      try { await api(`/api/items/${b.dataset.promo}/promos`, { method: "POST", json: { start_day: mine.tomorrow, end_day: mine.tomorrow, percent: Number(b.dataset.p) } }); toast(t("dash.promo_done", { p: b.dataset.p })); reload(); }
+      catch (e) { toast(errText(e), "err"); b.disabled = false; }
     });
   } else if (tab === "items") {
     const mine = await api("/api/my/items");
-    el.innerHTML = mine.items.length ? `<ul class="my-items">${mine.items.map((i) => `<li>
-        <a class="bk-thumb ${i.photo ? "" : "ph-x"}" href="#/espace/objet/${i.id}">${i.photo ? `<img src="${photoUrl(i.photo)}" alt="" loading="lazy">` : CATS[i.category]}</a>
-        <div class="bk-info"><a href="#/espace/objet/${i.id}"><b>${esc(i.title)}</b></a>
-          <span class="muted small">${i.price_day ? money(i.price_day) + " " + t("card.day") : t("card.free")} · ${esc(i.city)}</span>
-          <span><span class="pill ${i.status === "active" ? "pill-accepted" : "pill-cancelled"}">${t(i.status === "active" ? "dash.item.active" : "dash.item.paused")}</span>
-          ${i.pending ? ` <span class="pill pill-pending">${t("dash.item.pending", { n: i.pending })}</span>` : ""}${i.upcoming ? ` <span class="pill">${t("dash.item.upcoming", { n: i.upcoming })}</span>` : ""}
-          ${i.promo_tomorrow ? ` <span class="pill pill-promo">-${i.promo_tomorrow}% ${t("card.tomorrow")}</span>` : ""}</span></div>
-        <div class="bk-acts"><a class="btn btn-ghost btn-sm" href="#/objet/${i.id}">${t("edit.view")}</a><a class="btn btn-green btn-sm" href="#/espace/objet/${i.id}">${t("item.edit")}</a></div></li>`).join("")}</ul>`
-      : empty(t("dash.items.none"), `<a class="btn btn-green" href="#/espace/objet/nouveau">${t("dash.items.first")}</a>`);
+    el.innerHTML = H(t("dash.tab.items"), `<a class="btn btn-ink btn-sm" href="#/espace/objet/nouveau">${icon("plus")}${t("dash.add")}</a>`) + (mine.items.length ? `<ul class="rows">${mine.items.map((i) => `<li class="row-item">
+        <a class="ri-img" href="#/espace/objet/${i.id}" style="--bg:${ILLO_BG[i.category]}">${i.photo ? `<img src="${photoUrl(i.photo)}" alt="" loading="lazy">` : illo(i.category)}</a>
+        <div class="ri-body"><a href="#/espace/objet/${i.id}"><b>${esc(i.title)}</b></a>
+          <span class="muted small">${i.price_day ? money(i.price_day) + " " + t("card.day") : t("card.free")} · ${esc(i.city)} · ${t("dash.views", { n: i.views || 0 })}</span>
+          <span class="ri-tags"><span class="st ${i.status === "active" ? "st-accepted" : "st-cancelled"}">${t(i.status === "active" ? "dash.item.active" : "dash.item.paused")}</span>
+          ${i.pending ? `<span class="st st-pending">${t("dash.item.pending", { n: i.pending })}</span>` : ""}${i.upcoming ? `<span class="st">${t("dash.item.upcoming", { n: i.upcoming })}</span>` : ""}
+          ${i.promo_tomorrow ? `<span class="st st-lm">−${i.promo_tomorrow} % ${t("card.tomorrow")}</span>` : ""}</span></div>
+        <div class="ri-acts"><a class="btn btn-ghost btn-sm" href="#/objet/${i.id}">${t("edit.view")}</a><a class="btn btn-line btn-sm" href="#/espace/objet/${i.id}">${icon("edit")}${t("item.edit")}</a></div></li>`).join("")}</ul>`
+      : empty(t("dash.items.none.t"), t("dash.items.none"), `<a class="btn btn-ink" href="#/espace/objet/nouveau">${t("dash.items.first")}</a>`, "moving"));
   } else if (tab === "requests" || tab === "rentals") {
     const role = tab === "requests" ? "owner" : "renter";
     const r = await api("/api/bookings?role=" + role);
-    el.innerHTML = r.bookings.length ? `<ul class="bk-list">${r.bookings.map((b) => bookingRow(b, role)).join("")}</ul>`
-      : empty(t(tab === "requests" ? "dash.requests.none" : "dash.rentals.none"), tab === "rentals" ? `<a class="btn btn-green" href="#/explorer">${t("nav.explore")}</a>` : "");
+    const groups = { now: r.bookings.filter((b) => ["pending", "accepted"].includes(b.status)), past: r.bookings.filter((b) => !["pending", "accepted"].includes(b.status)) };
+    el.innerHTML = H(t("dash.tab." + tab)) + (r.bookings.length
+      ? `${groups.now.length ? `<h2 class="h-sub">${t("dash.current")}</h2><ul class="rows">${groups.now.map((b) => bookingRow(b, role)).join("")}</ul>` : ""}
+         ${groups.past.length ? `<h2 class="h-sub">${t("dash.history")}</h2><ul class="rows rows-quiet">${groups.past.map((b) => bookingRow(b, role)).join("")}</ul>` : ""}`
+      : empty(t(tab === "requests" ? "dash.requests.none.t" : "dash.rentals.none.t"), t(tab === "requests" ? "dash.requests.none" : "dash.rentals.none"), tab === "rentals" ? `<a class="btn btn-ink" href="#/explorer">${t("nav.explore")}</a>` : `<a class="btn btn-ink" href="#/espace/objet/nouveau">${t("dash.add")}</a>`, tab === "requests" ? "other" : "camping"));
     wireBookingActions(el, reload);
+  } else if (tab === "messages") {
+    const r = await api("/api/inbox");
+    el.innerHTML = H(t("dash.tab.messages")) + (r.threads.length ? `<ul class="threads">${r.threads.map((th) => `<li><a href="#/reservation/${th.id}" class="${th.unread ? "unread" : ""}">
+        ${avatar(th.other_name, th.other_avatar, "av-l")}
+        <span class="th-body"><span class="th-top"><b>${esc(th.other_name)}</b><small>${ago(th.last_at)}</small></span>
+          <span class="th-item">${esc(th.item_title)} · ${statusPill(th.status)}</span>
+          <span class="th-last">${th.last_sender === S.me.id ? t("bk.you") + colon() : ""}${esc(th.last_body)}</span></span>
+        ${th.unread ? `<b class="cnt cnt-in">${th.unread}</b>` : ""}</a></li>`).join("")}</ul>`
+      : empty(t("msg.none.t"), t("msg.none"), "", "photo"));
+  } else if (tab === "favorites") {
+    const r = await api("/api/favorites");
+    el.innerHTML = H(t("dash.tab.favorites"), viewSwitch()) + `<div id="fv">${r.items.length ? grid(r.items, S.view) : empty(t("fav.none.t"), t("fav.none"), `<a class="btn btn-ink" href="#/explorer">${t("nav.explore")}</a>`, "heart")}</div>`;
+    $$("[data-view]").forEach((b) => b.onclick = () => { S.view = b.dataset.view; store.set("lk_view", S.view); $$("[data-view]").forEach((x) => x.classList.toggle("on", x === b)); const g = $("#fv .grid"); if (g) g.className = "grid grid-" + S.view; });
+  } else if (tab === "earnings") {
+    const r = await api("/api/bookings?role=owner");
+    const rows = r.bookings.filter((b) => ["completed", "accepted"].includes(b.status));
+    const done = rows.filter((b) => b.status === "completed").reduce((s, b) => s + b.total, 0);
+    const soon = rows.filter((b) => b.status === "accepted").reduce((s, b) => s + b.total, 0);
+    const byMonth = {};
+    rows.filter((b) => b.status === "completed").forEach((b) => { const m = b.end_day.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + b.total; });
+    el.innerHTML = H(t("dash.tab.earnings")) + `<div class="money-row"><div><small>${t("earn.done")}</small><b>${money(done)}</b></div><div><small>${t("earn.soon")}</small><b>${money(soon)}</b></div></div>
+      ${Object.keys(byMonth).length ? `<section class="panel"><h2>${t("earn.by_month")}</h2><ul class="months">${Object.entries(byMonth).sort().reverse().map(([m, v]) => `<li><span>${monthFmt(m + "-01")}</span><span class="bar" style="--w:${Math.round(v / Math.max(...Object.values(byMonth)) * 100)}%"></span><b>${money(v)}</b></li>`).join("")}</ul></section>` : ""}
+      <section class="panel"><h2>${t("earn.detail")}</h2>${rows.length ? `<table class="tbl"><thead><tr><th>${t("earn.item")}</th><th>${t("earn.dates")}</th><th>${t("earn.renter")}</th><th>${t("earn.status")}</th><th class="num">${t("earn.amount")}</th></tr></thead><tbody>${rows.map((b) => `<tr><td><a href="#/reservation/${b.id}">${esc(b.item_title)}</a></td><td>${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}</td><td>${esc(b.renter_name)}</td><td>${statusPill(b.status)}</td><td class="num">${money(b.total)}</td></tr>`).join("")}</tbody></table>` : hint(t("earn.none"), "moving", `<a class="more-link" href="#/espace/objet/nouveau">${t("dash.add")} ${icon("arrow")}</a>`)}</section>
+      <p class="small muted">${t("earn.note")}</p>`;
   } else {
     const u = S.me;
-    el.innerHTML = `<form class="panel form narrow" id="pf">
-      <label class="field"><span>${t("auth.name")}</span><input name="name" value="${esc(u.name)}" required></label>
-      ${cityField("city", u.city, "postal_code", u.postal_code, false)}
-      <label class="field"><span>${t("dash.profile.phone")}</span><input name="phone" type="tel" value="${esc(u.phone)}" autocomplete="tel"></label>
-      <label class="field"><span>${t("dash.profile.bio")}</span><textarea name="bio" rows="4" maxlength="600">${esc(u.bio)}</textarea></label>
-      <label class="field"><span>${t("dash.profile.lang")}</span><select name="lang">${["fr", "nl", "en"].map((l) => `<option value="${l}" ${u.lang === l ? "selected" : ""}>${{ fr: "Français", nl: "Nederlands", en: "English" }[l]}</option>`).join("")}</select></label>
-      <p class="muted small">${esc(u.email)}</p>
-      <button class="btn btn-green">${t("dash.profile.save")}</button></form>`;
+    el.innerHTML = H(t("dash.tab.settings")) + `
+      <section class="panel"><h2>${t("set.profile")}</h2>
+        <div class="avatar-edit">${avatar(u.name, u.avatar, "av-xl")}<label class="btn btn-line btn-sm">${icon("camera")}${t("set.photo")}<input type="file" accept="image/*" id="avf" hidden></label></div>
+        <form class="form" id="pf">
+          ${field(t("auth.name"), `<input name="name" value="${esc(u.name)}" required>`)}
+          ${cityField(u.city, u.postal_code, false)}
+          ${field(t("set.phone"), `<input name="phone" type="tel" value="${esc(u.phone)}" autocomplete="tel">`, t("set.phone.help"))}
+          ${field(t("set.bio"), `<textarea name="bio" rows="3" maxlength="600" placeholder="${t("set.bio.ph")}">${esc(u.bio)}</textarea>`)}
+          ${field(t("set.lang"), `<select name="lang">${["fr", "nl", "en"].map((l) => `<option value="${l}" ${u.lang === l ? "selected" : ""}>${{ fr: "Français", nl: "Nederlands", en: "English" }[l]}</option>`).join("")}</select>`)}
+          ${toggle("email_notifications", u.email_notifications, t("set.emails"), t("set.emails.help"))}
+          <button class="btn btn-ink">${t("common.save")}</button></form></section>
+      <section class="panel"><h2>${t("set.password")}</h2><form class="form" id="pwf">
+          ${field(t("set.current"), `<input name="current" type="password" required autocomplete="current-password">`)}
+          ${field(t("auth.new_password"), `<input name="password" type="password" required minlength="8" autocomplete="new-password">`, t("auth.password.help"))}
+          <button class="btn btn-line">${t("set.password.save")}</button></form></section>
+      <section class="panel panel-danger"><h2>${t("set.delete")}</h2><p class="muted">${t("set.delete.d")}</p>
+        <form class="form inline-form" id="delf">${field(t("auth.password"), `<input name="password" type="password" required autocomplete="current-password">`)}<button class="btn btn-danger">${t("set.delete.go")}</button></form></section>`;
     const f = $("#pf"); wireCity(f);
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      try { await api("/api/me", { method: "PUT", json: formData(f) }); await refreshMe(); toast(t("dash.profile.saved")); }
-      catch (err) { toast(errText(err), "err"); }
-    };
+    f.onsubmit = async (e) => { e.preventDefault(); try { const v = formData(f); await api("/api/me", { method: "PUT", json: v }); await refreshMe(); if (v.lang !== S.lang) setLang(v.lang); else { header(); toast(t("set.saved")); } } catch (err) { toast(errText(err), "err"); } };
+    $("#pwf").onsubmit = async (e) => { e.preventDefault(); try { await api("/api/me/password", { method: "PUT", json: formData(e.target), auth: false }); e.target.reset(); toast(t("set.password.done")); } catch (err) { toast(errText(err), "err"); } };
+    $("#delf").onsubmit = async (e) => { e.preventDefault(); if (!confirm(t("set.delete.confirm"))) return; try { await api("/api/me", { method: "DELETE", json: formData(e.target), auth: false }); S.me = null; location.hash = "#/"; toast(t("set.deleted")); } catch (err) { toast(errText(err), "err"); } };
+    $("#avf").onchange = async (e) => { const file = e.target.files[0]; if (!file) return; try { await api("/api/me/avatar", { method: "POST", blob: await shrink(file, 600) }); await refreshMe(); reload(); header(); } catch (err) { toast(errText(err), "err"); } };
   }
 }
 
-// Réduit une photo côté navigateur avant envoi (1600 px, JPEG).
-function shrink(file) {
+function shrink(file, max = 1600) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const k = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
@@ -532,36 +903,45 @@ function shrink(file) {
   });
 }
 
+// ---------- Éditeur d'annonce ----------
 async function pageEdit(id) {
   if (!S.me) { location.hash = "#/connexion?next=/espace/objet/" + id; return; }
   const isNew = id === "nouveau";
   let d = null;
-  if (!isNew) { app.innerHTML = loading(); d = await api(`/api/items/${id}`); if (!d.mine) { location.hash = "#/objet/" + id; return; } }
-  const it = d ? d.item : { title: "", description: "", category: "diy", city: S.me.city, postal_code: S.me.postal_code, price_day: 500, deposit: 0, min_days: 1, instant_book: false, last_minute: true, auto_promo: 0, status: "active", photos: [] };
+  if (!isNew) { app.innerHTML = `<div class="wrap page">${loading()}</div>`; d = await api(`/api/items/${id}`); if (!d.mine) { location.hash = "#/objet/" + id; return; } }
+  const it = d ? d.item : { title: "", description: "", category: "", city: S.me.city, postal_code: S.me.postal_code, price_day: 500, deposit: 0, min_days: 1, instant_book: false, last_minute: true, auto_promo: 0, discount_3d: 0, discount_7d: 0, status: "active", photos: [] };
   const flash = sessionStorage.getItem("lk_flash"); sessionStorage.removeItem("lk_flash");
   app.innerHTML = `<div class="wrap page edit-page">
-    <a class="back" href="#/espace?tab=items">← ${t("dash.tab.items")}</a>
-    <h1>${isNew ? t("edit.new") : t("edit.title", { t: esc(it.title) })}</h1>
-    ${flash ? `<p class="notice">${esc(flash)}</p>` : ""}
+    <a class="back" href="#/espace?tab=items">${icon("left")}${t("dash.tab.items")}</a>
+    <div class="space-title"><h1>${isNew ? t("edit.new") : esc(it.title)}</h1>${isNew ? "" : `<a class="btn btn-ghost btn-sm" href="#/objet/${id}">${icon("eye")}${t("edit.view")}</a>`}</div>
+    ${flash ? `<p class="notice notice-ok">${icon("check")}${esc(flash)}</p>` : ""}
+    ${isNew ? `<ol class="steps-bar"><li class="on">${t("edit.step1")}</li><li>${t("edit.step2")}</li><li>${t("edit.step3")}</li></ol>` : ""}
     <div class="edit-layout">
       <form class="panel form" id="ef">
-        <label class="field"><span>${t("edit.f.title")}</span><input name="title" value="${esc(it.title)}" required maxlength="90" placeholder="${t("edit.f.title.ph")}"></label>
-        <label class="field"><span>${t("edit.f.category")}</span><select name="category">${Object.keys(CATS).map((c) => `<option value="${c}" ${it.category === c ? "selected" : ""}>${CATS[c]} ${t("cat." + c)}</option>`).join("")}</select></label>
-        <label class="field"><span>${t("edit.f.description")}</span><textarea name="description" rows="5" maxlength="3000" placeholder="${t("edit.f.description.ph")}">${esc(it.description)}</textarea></label>
+        <h2>${t("edit.what")}</h2>
+        ${field(t("edit.f.category"), `<div class="cat-pick">${CATS.map((c) => `<label><input type="radio" name="category" value="${c}" ${it.category === c ? "checked" : ""} required><span style="--bg:${ILLO_BG[c]}">${illo(c)}<em>${t("cat." + c)}</em></span></label>`).join("")}</div>`)}
+        ${field(t("edit.f.title"), `<input name="title" value="${esc(it.title)}" required maxlength="90" placeholder="${t("edit.f.title.ph")}">`)}
+        ${field(t("edit.f.description"), `<textarea name="description" rows="5" maxlength="3000" placeholder="${t("edit.f.description.ph")}">${esc(it.description)}</textarea>`)}
+        <h2>${t("edit.price")}</h2>
         <div class="row3">
-          <label class="field"><span>${t("edit.f.price")}</span><input name="price_day" type="number" min="0" max="1000" step="0.5" value="${it.price_day / 100}" inputmode="decimal"><small>${t("edit.f.price.help")}</small></label>
-          <label class="field"><span>${t("edit.f.deposit")}</span><input name="deposit" type="number" min="0" max="5000" step="1" value="${it.deposit / 100}" inputmode="decimal"></label>
-          <label class="field"><span>${t("edit.f.min")}</span><input name="min_days" type="number" min="1" max="30" value="${it.min_days}" inputmode="numeric"></label>
+          ${field(t("edit.f.price"), `<div class="input-suffix"><input name="price_day" type="number" min="0" max="1000" step="0.5" value="${it.price_day / 100}" inputmode="decimal"><span>€</span></div>`, t("edit.f.price.help"))}
+          ${field(t("edit.f.deposit"), `<div class="input-suffix"><input name="deposit" type="number" min="0" max="5000" step="1" value="${it.deposit / 100}" inputmode="decimal"><span>€</span></div>`)}
+          ${field(t("edit.f.min"), `<input name="min_days" type="number" min="1" max="30" value="${it.min_days}" inputmode="numeric">`)}
         </div>
-        ${cityField("city", it.city, "postal_code", it.postal_code)}
-        <label class="switch"><input type="checkbox" name="instant_book" ${it.instant_book ? "checked" : ""}><span><b>${t("edit.f.instant")}</b><small>${t("edit.f.instant.help")}</small></span></label>
-        <label class="switch"><input type="checkbox" name="last_minute" ${it.last_minute ? "checked" : ""}><span><b>${t("edit.f.lastminute")}</b><small>${t("edit.f.lastminute.help")}</small></span></label>
-        <label class="field"><span>${t("edit.f.autopromo")}</span><select name="auto_promo">${[0, 10, 15, 20, 25, 30, 40, 50].map((p) => `<option value="${p}" ${Number(it.auto_promo) === p ? "selected" : ""}>${p ? "-" + p + "%" : t("edit.f.autopromo.none")}</option>`).join("")}</select><small>${t("edit.f.autopromo.help")}</small></label>
-        <label class="switch"><input type="checkbox" name="status" ${it.status === "active" ? "checked" : ""}><span><b>${t("edit.f.status")}</b></span></label>
-        <div class="row-btns"><button class="btn btn-green">${isNew ? t("edit.create") : t("edit.save")}</button>
-          ${isNew ? "" : `<a class="btn btn-ghost" href="#/objet/${id}">${t("edit.view")}</a><button type="button" class="btn btn-danger" id="del">${t("edit.delete")}</button>`}</div>
+        <div class="row2">
+          ${field(t("edit.f.d3"), `<select name="discount_3d">${[0, 5, 10, 15, 20, 25].map((p) => `<option value="${p}" ${it.discount_3d === p ? "selected" : ""}>${p ? "−" + p + " %" : t("edit.none")}</option>`).join("")}</select>`)}
+          ${field(t("edit.f.d7"), `<select name="discount_7d">${[0, 10, 15, 20, 25, 30, 40].map((p) => `<option value="${p}" ${it.discount_7d === p ? "selected" : ""}>${p ? "−" + p + " %" : t("edit.none")}</option>`).join("")}</select>`)}
+        </div>
+        <h2>${t("edit.where_when")}</h2>
+        ${cityField(it.city, it.postal_code)}
+        ${toggle("instant_book", it.instant_book, t("edit.f.instant"), t("edit.f.instant.help"))}
+        ${toggle("last_minute", it.last_minute, t("edit.f.lastminute"), t("edit.f.lastminute.help"))}
+        ${field(t("edit.f.autopromo"), `<select name="auto_promo">${[0, 10, 15, 20, 25, 30, 40, 50].map((p) => `<option value="${p}" ${Number(it.auto_promo) === p ? "selected" : ""}>${p ? "−" + p + " %" : t("edit.f.autopromo.none")}</option>`).join("")}</select>`, t("edit.f.autopromo.help"))}
+        ${toggle("status", it.status === "active", t("edit.f.status"), t("edit.f.status.help"))}
+        <div class="form-foot"><button class="btn btn-ink">${isNew ? t("edit.create") : t("common.save")}</button>
+          ${isNew ? "" : `<button type="button" class="btn btn-danger" id="del">${icon("trash")}${t("edit.delete")}</button>`}</div>
       </form>
-      ${isNew ? "" : `<div class="edit-side">
+      ${isNew ? `<aside class="panel tips">${illo("diy", "tips-illo")}<h2>${t("edit.tips.t")}</h2><ul class="ticks">${["edit.tip1", "edit.tip2", "edit.tip3", "edit.tip4"].map((k) => `<li>${icon("check")}${t(k)}</li>`).join("")}</ul></aside>` : `<div class="edit-side">
         <section class="panel"><h2>${t("edit.photos")}</h2><p class="muted small">${t("edit.photos.help")}</p><div id="ph"></div></section>
         <section class="panel"><h2>${t("edit.cal")}</h2><p class="muted small">${t("edit.cal.help")}</p><div id="ecal" class="calbox"></div></section>
         <section class="panel"><h2>${t("edit.promos")}</h2><p class="muted small">${t("edit.promos.help")}</p><div id="pr"></div></section>
@@ -570,8 +950,9 @@ async function pageEdit(id) {
   const f = $("#ef"); wireCity(f);
   f.onsubmit = async (e) => {
     e.preventDefault();
+    if (!f.category.value) { toast(t("edit.need_cat"), "err"); return; }
     const v = formData(f); v.status = v.status ? "active" : "paused";
-    const btn = f.querySelector(".btn-green"); btn.disabled = true;
+    const btn = f.querySelector(".form-foot .btn-ink"); btn.disabled = true;
     try {
       if (isNew) { const r = await api("/api/items", { method: "POST", json: v }); sessionStorage.setItem("lk_flash", t("edit.after_create")); location.hash = "#/espace/objet/" + r.id; }
       else { await api(`/api/items/${id}`, { method: "PUT", json: v }); toast(t("edit.saved")); btn.disabled = false; }
@@ -580,21 +961,21 @@ async function pageEdit(id) {
   if (isNew) return;
   $("#del").onclick = async () => {
     if (!confirm(t("edit.delete.confirm"))) return;
-    try { await api(`/api/items/${id}`, { method: "DELETE" }); location.hash = "#/espace?tab=items"; } catch (err) { toast(errText(err), "err"); }
+    try { await api(`/api/items/${id}`, { method: "DELETE" }); toast(t("edit.deleted")); location.hash = "#/espace?tab=items"; } catch (err) { toast(errText(err), "err"); }
   };
 
-  // Photos
   let photos = it.photos;
   const drawPhotos = () => {
-    $("#ph").innerHTML = `<div class="ph-grid">${photos.map((p, i) => `<figure><img src="${photoUrl(p)}" alt="">
-        <figcaption>${i ? `<button type="button" class="link" data-cover="${i}">${t("edit.photos.cover")}</button>` : `<span class="pill">★</span>`}<button type="button" class="link danger" data-rm="${i}">${t("edit.photos.remove")}</button></figcaption></figure>`).join("")}
-      ${photos.length < 8 ? `<label class="ph-add"><input type="file" accept="image/*" multiple hidden><span>＋<br>${t("edit.photos.add")}</span></label>` : ""}</div>`;
+    $("#ph").innerHTML = `<div class="ph-grid">${photos.map((p, i) => `<figure class="${i ? "" : "cover"}"><img src="${photoUrl(p)}" alt="">
+        ${i ? "" : `<span class="cover-tag">${t("edit.photos.cover_tag")}</span>`}
+        <figcaption>${i ? `<button type="button" class="mini-btn" data-cover="${i}">${t("edit.photos.cover")}</button>` : ""}<button type="button" class="mini-btn danger" data-rmp="${i}" aria-label="${t("edit.photos.remove")}">${icon("trash")}</button></figcaption></figure>`).join("")}
+      ${photos.length < 8 ? `<label class="ph-add"><input type="file" accept="image/*" multiple hidden>${icon("camera")}<span>${t("edit.photos.add")}</span></label>` : ""}</div>`;
     const save = async (next) => { try { photos = (await api(`/api/items/${id}/photos`, { method: "PUT", json: { photos: next } })).photos; drawPhotos(); } catch (e) { toast(errText(e), "err"); } };
     $$("[data-cover]").forEach((b) => b.onclick = () => { const n = [...photos]; const [x] = n.splice(+b.dataset.cover, 1); n.unshift(x); save(n); });
-    $$("[data-rm]").forEach((b) => b.onclick = () => save(photos.filter((_, i) => i !== +b.dataset.rm)));
+    $$("[data-rmp]").forEach((b) => b.onclick = () => save(photos.filter((_, i) => i !== +b.dataset.rmp)));
     const input = $("#ph input[type=file]");
     if (input) input.onchange = async () => {
-      const lab = input.closest(".ph-add"); lab.querySelector("span").textContent = t("edit.photos.uploading");
+      input.closest(".ph-add").querySelector("span").textContent = t("edit.photos.uploading");
       for (const file of [...input.files].slice(0, 8 - photos.length)) {
         try { photos = (await api(`/api/items/${id}/photos`, { method: "POST", blob: await shrink(file) })).photos; } catch (e) { toast(errText(e), "err"); }
       }
@@ -603,7 +984,6 @@ async function pageEdit(id) {
   };
   drawPhotos();
 
-  // Calendrier des indisponibilités
   const days = new Map(d.calendar.map((c) => [c.day, c]));
   const blockCal = () => calendar($("#ecal"), days, {
     mode: "block",
@@ -617,131 +997,157 @@ async function pageEdit(id) {
   });
   blockCal();
 
-  // Promotions
   const drawPromos = (list) => {
     const today = todayBE();
-    $("#pr").innerHTML = `${list.length ? `<ul class="promo-rows">${list.map((p) => `<li><span class="chip chip-promo">${promoRange(p)}</span><button type="button" class="link danger" data-del="${p.id}">${t("edit.photos.remove")}</button></li>`).join("")}</ul>` : `<p class="muted small">${t("edit.promos.none")}</p>`}
+    $("#pr").innerHTML = `${list.length ? `<ul class="promo-rows">${list.map((p) => `<li><span class="pchip">${icon("tag")}${promoRange(p)}</span><button type="button" class="mini-btn danger" data-delp="${p.id}" aria-label="${t("edit.photos.remove")}">${icon("trash")}</button></li>`).join("")}</ul>` : `<p class="muted small">${t("edit.promos.none")}</p>`}
       <form id="pf2" class="promo-form">
-        <label class="field"><span>${t("search.from")}</span><input type="date" name="start_day" min="${today}" value="${addDays(today, 1)}" required></label>
-        <label class="field"><span>${t("search.to")}</span><input type="date" name="end_day" min="${today}" value="${addDays(today, 1)}" required></label>
-        <label class="field"><span>${t("edit.promos.percent")}</span><input type="number" name="percent" min="5" max="70" value="20" required></label>
-        <button class="btn btn-sun">${t("edit.promos.add")}</button></form>`;
+        ${field(t("search.from"), `<input type="date" name="start_day" min="${today}" value="${addDays(today, 1)}" required>`)}
+        ${field(t("search.to"), `<input type="date" name="end_day" min="${today}" value="${addDays(today, 1)}" required>`)}
+        ${field(t("edit.promos.percent"), `<div class="input-suffix"><input type="number" name="percent" min="5" max="70" value="20" required><span>%</span></div>`)}
+        <button class="btn btn-sun btn-sm">${icon("tag")}${t("edit.promos.add")}</button></form>`;
     const reloadPromos = async () => { const r = await api(`/api/items/${id}`); r.calendar.forEach((c) => days.set(c.day, c)); drawPromos(r.promos); blockCal(); };
-    $$("[data-del]").forEach((b) => b.onclick = async () => { await api(`/api/items/${id}/promos/${b.dataset.del}`, { method: "DELETE" }); reloadPromos(); });
+    $$("[data-delp]").forEach((b) => b.onclick = async () => { await api(`/api/items/${id}/promos/${b.dataset.delp}`, { method: "DELETE" }); reloadPromos(); });
     $("#pf2").onsubmit = async (e) => {
       e.preventDefault();
       const v = formData(e.target);
-      try { await api(`/api/items/${id}/promos`, { method: "POST", json: { ...v, percent: Number(v.percent) } }); reloadPromos(); } catch (err) { toast(errText(err), "err"); }
+      try { await api(`/api/items/${id}/promos`, { method: "POST", json: { ...v, percent: Number(v.percent) } }); toast(t("edit.promo_added")); reloadPromos(); } catch (err) { toast(errText(err), "err"); }
     };
   };
   drawPromos(d.promos);
 }
 
+// ---------- Réservation ----------
 async function pageBooking(id) {
   if (!S.me) { location.hash = "#/connexion?next=/reservation/" + id; return; }
-  app.innerHTML = loading();
+  app.innerHTML = `<div class="wrap page">${loading()}</div>`;
   const d = await api(`/api/bookings/${id}`);
   const b = d.booking, o = d.other, role = d.role;
-  const flash = sessionStorage.getItem("lk_flash"); sessionStorage.removeItem("lk_flash");
   const can = {
     accept: role === "owner" && b.status === "pending",
     cancel: b.status === "accepted" || (b.status === "pending" && role === "renter"),
     complete: b.status === "accepted" && b.start_day <= d.today,
     review: b.status === "completed" && !d.my_review,
   };
+  const steps = ["pending", "accepted", "completed"];
+  const stepIdx = steps.indexOf(b.status);
   app.innerHTML = `<div class="wrap page bk-page">
-    <a class="back" href="#/espace?tab=${role === "owner" ? "requests" : "rentals"}">← ${t("nav.space")}</a>
-    ${flash ? `<p class="notice notice-ok">${esc(flash)}</p>` : ""}
+    <a class="back" href="#/espace?tab=${role === "owner" ? "requests" : "rentals"}">${icon("left")}${t(role === "owner" ? "dash.tab.requests" : "dash.tab.rentals")}</a>
     <div class="bk-head">
-      <a class="bk-thumb big ${b.item_photo ? "" : "ph-x"}" href="#/objet/${b.item_id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="">` : "🧰"}</a>
-      <div><p class="kicker">${t("bk.title")} · <span class="pill pill-${b.status}">${t("bk.status." + b.status)}</span>${b.last_minute ? ` <span class="pill pill-lm">⏱️ ${t("bk.lastminute")}</span>` : ""}</p>
-        <h1><a href="#/objet/${b.item_id}">${esc(b.item_title)}</a></h1>
-        <p class="muted">${role === "owner" ? t("bk.with_renter", { n: esc(o.name) }) : t("bk.with_owner", { n: esc(o.name) })} · ${esc(b.item_city)}</p></div>
+      <a class="ri-img ri-big" href="#/objet/${b.item_id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="">` : icon("box")}</a>
+      <div><h1><a href="#/objet/${b.item_id}">${esc(b.item_title)}</a></h1>
+        <p class="muted">${role === "owner" ? t("bk.with_renter", { n: esc(o.name) }) : t("bk.with_owner", { n: esc(o.name) })} · ${esc(b.item_city)}</p>
+        <p class="ri-tags">${statusPill(b.status)}${b.last_minute ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}</p></div>
     </div>
+    ${stepIdx >= 0 ? `<ol class="track">${steps.map((s, i) => `<li class="${i <= stepIdx ? "ok" : ""}">${i < stepIdx || s === "completed" && stepIdx === 2 ? icon("check") : `<span>${i + 1}</span>`}<em>${t("bk.step." + s)}</em></li>`).join("")}</ol>` : ""}
     <div class="bk-layout">
       <div>
-        <section class="panel"><h2>${t("bk.messages")}</h2>
-          <div class="thread">${d.messages.length ? d.messages.map((m) => `<div class="msg ${m.sender_id === S.me.id ? "me" : ""}"><p>${esc(m.body).replace(/\n/g, "<br>")}</p><span class="small muted">${m.sender_id === S.me.id ? t("bk.you") : esc(o.name.split(" ")[0])} · ${new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(m.created_at))}</span></div>`).join("") : `<p class="muted">${t("bk.msg.none")}</p>`}</div>
-          <form id="mf" class="msg-form"><textarea name="body" rows="2" maxlength="1500" placeholder="${t("bk.msg.ph")}" required></textarea><button class="btn btn-green">${t("bk.msg.send")}</button></form>
+        <section class="panel chat"><h2>${t("bk.messages")}</h2>
+          <div class="thread" id="thread">${d.messages.length ? d.messages.map((m) => `<div class="msg ${m.sender_id === S.me.id ? "me" : ""}"><p>${esc(m.body).replace(/\n/g, "<br>")}</p><small>${m.sender_id === S.me.id ? t("bk.you") : esc(o.name.split(" ")[0])} · ${new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(m.created_at))}</small></div>`).join("") : `<p class="muted center">${t("bk.msg.none")}</p>`}</div>
+          <form id="mf" class="msg-form"><textarea name="body" rows="1" maxlength="1500" placeholder="${t("bk.msg.ph")}" required aria-label="${t("bk.msg.ph")}"></textarea><button class="btn btn-ink" aria-label="${t("bk.msg.send")}">${icon("arrow")}</button></form>
         </section>
         ${can.review ? `<section class="panel"><h2>${t("bk.review")}</h2><form id="rf">
             <p>${t(role === "owner" ? "bk.review.on_renter" : "bk.review.on_owner", { n: esc(o.name.split(" ")[0]) })}</p>
-            <div class="rating" role="radiogroup">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="r${n}" value="${n}" ${n === 5 ? "checked" : ""}><label for="r${n}" title="${n}/5">★</label>`).join("")}</div>
-            <label class="field"><span>${t("bk.review.comment")}</span><textarea name="comment" rows="3" maxlength="1000"></textarea></label>
-            <button class="btn btn-green">${t("bk.review.send")}</button></form></section>` : ""}
-        ${d.my_review || d.their_review ? `<section class="panel"><ul class="reviews">
-            ${d.my_review ? `<li><b>${t("bk.review.mine")}</b> ${stars(d.my_review.rating)}${d.my_review.comment ? `<p>${esc(d.my_review.comment)}</p>` : ""}</li>` : ""}
-            ${d.their_review ? `<li><b>${t("bk.review.theirs")}</b> ${stars(d.their_review.rating)}${d.their_review.comment ? `<p>${esc(d.their_review.comment)}</p>` : ""}</li>` : ""}</ul></section>` : ""}
+            <div class="rate" role="radiogroup" aria-label="${t("bk.review")}">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="r${n}" value="${n}" ${n === 5 ? "checked" : ""}><label for="r${n}" title="${n}/5">${icon("star")}</label>`).join("")}</div>
+            ${field(t("bk.review.comment"), `<textarea name="comment" rows="3" maxlength="1000"></textarea>`)}
+            <button class="btn btn-ink">${t("bk.review.send")}</button></form></section>` : ""}
+        ${d.my_review || d.their_review ? `<section class="panel"><h2>${t("item.reviews")}</h2><ul class="reviews">
+            ${d.my_review ? `<li>${avatar(S.me.name, S.me.avatar, "av-s")}<div><div class="rv-head"><b>${t("bk.review.mine")}</b>${rating(d.my_review.rating)}</div>${d.my_review.comment ? `<p>${esc(d.my_review.comment)}</p>` : ""}</div></li>` : ""}
+            ${d.their_review ? `<li>${avatar(o.name, o.avatar, "av-s")}<div><div class="rv-head"><b>${esc(o.name.split(" ")[0])}</b>${rating(d.their_review.rating)}</div>${d.their_review.comment ? `<p>${esc(d.their_review.comment)}</p>` : ""}</div></li>` : ""}</ul></section>` : ""}
       </div>
       <aside>
         <section class="panel"><h2>${t("bk.summary")}</h2>
           <dl class="qt">
-            <div><dt>${t("search.from")}</dt><dd>${dayFmt(b.start_day, { weekday: "long", day: "numeric", month: "long" })}</dd></div>
-            <div><dt>${t("search.to")}</dt><dd>${dayFmt(b.end_day, { weekday: "long", day: "numeric", month: "long" })}</dd></div>
+            <div><dt>${t("search.from")}</dt><dd>${dayFmt(b.start_day, { weekday: "short", day: "numeric", month: "long" })}</dd></div>
+            <div><dt>${t("search.to")}</dt><dd>${dayFmt(b.end_day, { weekday: "short", day: "numeric", month: "long" })}</dd></div>
+            <div><dt>${t("bk.rent")}</dt><dd>${b.total ? money(b.total) : t("card.free")}</dd></div>
             ${b.discount ? `<div class="disc"><dt>${t("item.discount")}</dt><dd>−${money(b.discount)}</dd></div>` : ""}
-            <div class="tot"><dt>${t("item.total")}</dt><dd>${b.total ? money(b.total) : t("card.free")}</dd></div>
+            ${b.fee && role === "renter" ? `<div><dt>${t("item.fee_plain")}</dt><dd>${money(b.fee)}</dd></div>` : ""}
+            <div class="tot"><dt>${role === "owner" ? t("bk.you_get") : t("item.total")}</dt><dd>${money(b.total + (role === "renter" ? b.fee : 0))}</dd></div>
             ${b.deposit ? `<div><dt>${t("item.deposit")}</dt><dd>${money(b.deposit)}</dd></div>` : ""}
           </dl>
           <div class="row-btns col">
-            ${can.accept ? `<button class="btn btn-green" data-act="accept">${t("bk.accept")}</button><button class="btn btn-ghost" data-act="decline">${t("bk.decline")}</button>` : ""}
-            ${can.complete ? `<button class="btn btn-green" data-act="complete">${t("bk.complete")}</button>` : ""}
+            ${can.accept ? `<button class="btn btn-ink" data-act="accept">${t("bk.accept")}</button><button class="btn btn-ghost" data-act="decline">${t("bk.decline")}</button>` : ""}
+            ${can.complete ? `<button class="btn btn-ink" data-act="complete">${t("bk.complete")}</button>` : ""}
             ${can.cancel ? `<button class="btn btn-danger" data-act="cancel">${t("bk.cancel")}</button>` : ""}
           </div></section>
         <section class="panel"><h2>${t("bk.contact")}</h2>
-          ${o.phone || o.email ? `<p><b>${esc(o.name)}</b><br>${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>` : ""}${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}</p>` : `<p class="muted small">${t("bk.contact.hidden")}</p>`}
-          <p class="small muted">${t("footer.safety")}</p></section>
+          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone || o.email ? `${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ""}${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}` : `<small class="muted">${t("bk.contact.hidden")}</small>`}</div></div>
+          <p class="small muted tip">${icon("shield")}${t("footer.safety")}</p></section>
       </aside>
     </div></div>`;
-  const thread = $(".thread"); thread.scrollTop = thread.scrollHeight;
+  const thread = $("#thread"); thread.scrollTop = thread.scrollHeight;
+  const ta = $("#mf textarea");
+  ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; });
+  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#mf").requestSubmit(); } });
   $$("[data-act]").forEach((btn) => btn.onclick = async () => {
     if (btn.dataset.act === "cancel" && !confirm(t("bk.cancel.confirm"))) return;
     btn.disabled = true;
-    try { await api(`/api/bookings/${id}/action`, { method: "POST", json: { action: btn.dataset.act } }); await refreshMe(); header(); pageBooking(id); }
+    try { await api(`/api/bookings/${id}/action`, { method: "POST", json: { action: btn.dataset.act } }); toast(t("bk.done." + btn.dataset.act)); await refreshMe(); header(); pageBooking(id); }
     catch (e) { toast(errText(e), "err"); btn.disabled = false; }
   });
   $("#mf").onsubmit = async (e) => {
     e.preventDefault();
-    try { await api(`/api/bookings/${id}/messages`, { method: "POST", json: { body: e.target.body.value } }); pageBooking(id); }
+    if (!ta.value.trim()) return;
+    try { await api(`/api/bookings/${id}/messages`, { method: "POST", json: { body: ta.value } }); pageBooking(id); }
     catch (err) { toast(errText(err), "err"); }
   };
   const rf = $("#rf");
   if (rf) rf.onsubmit = async (e) => {
     e.preventDefault();
-    const v = formData(rf);
-    v.rating = Number(rf.querySelector("input[name=rating]:checked").value);
-    try { await api(`/api/bookings/${id}/review`, { method: "POST", json: v }); pageBooking(id); } catch (err) { toast(errText(err), "err"); }
+    const v = formData(rf); v.rating = Number(v.rating);
+    try { await api(`/api/bookings/${id}/review`, { method: "POST", json: v }); toast(t("bk.review.done")); pageBooking(id); } catch (err) { toast(errText(err), "err"); }
   };
+}
+
+// ---------- Aide ----------
+function pageHelp() {
+  app.innerHTML = `<div class="wrap page narrow-page help">
+    <h1>${t("help.title")}</h1><p class="lead">${t("help.lead")}</p>
+    <section class="block"><h2>${t("home.how")}</h2><ol class="how how-col">${["search", "calendar", "check"].map((ic, i) => `<li><span class="how-n">${i + 1}</span><div><h3>${icon(ic)}${t(`home.how${i + 1}.t`)}</h3><p>${t(`home.how${i + 1}.d`)}</p></div></li>`).join("")}</ol></section>
+    <section class="block" id="confiance"><h2>${t("help.trust")}</h2><ul class="ticks">${["trust1", "trust2", "trust3", "trust4", "trust5"].map((k) => `<li>${icon("shield")}${t("help." + k)}</li>`).join("")}</ul></section>
+    <section class="block" id="frais"><h2>${t("help.fees")}</h2><p>${t("help.fees.d")}</p></section>
+    <section class="block"><h2>${t("help.faq")}</h2>${faq()}</section>
+  </div>`;
+  const h = location.hash.split("#")[2];
+  if (h) setTimeout(() => document.getElementById(h)?.scrollIntoView({ block: "start" }), 50);
 }
 
 // ---------- Routeur ----------
 async function route() {
-  const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
+  const [path, qs] = location.hash.replace(/^#\/?/, "").split("#")[0].split("?");
   const q = new URLSearchParams(qs || "");
   const p = path.split("/").filter(Boolean);
   document.documentElement.lang = S.lang;
-  document.title = "Lokalo — " + t("home.kicker");
+  document.title = "Lokalo · " + t("meta.title");
   header();
   window.scrollTo(0, 0);
+  document.body.dataset.page = p[0] || "home";
   try {
     if (!p.length) await pageHome();
     else if (p[0] === "explorer") await pageSearch(q);
     else if (p[0] === "bons-plans") await pageDeals();
     else if (p[0] === "objet" && p[1]) await pageItem(p[1], q);
     else if (p[0] === "membre" && p[1]) await pageMember(p[1]);
+    else if (p[0] === "panier") await pageCart(q);
     else if (p[0] === "connexion") pageAuth("login", q);
     else if (p[0] === "inscription") pageAuth("signup", q);
+    else if (p[0] === "mot-de-passe-oublie") pageForgot();
+    else if (p[0] === "nouveau-mot-de-passe") pageReset(q);
+    else if (p[0] === "aide") pageHelp();
     else if (p[0] === "espace" && p[1] === "objet" && p[2]) await pageEdit(p[2]);
     else if (p[0] === "espace") await pageSpace(q);
     else if (p[0] === "reservation" && p[1]) await pageBooking(p[1]);
     else throw Object.assign(new Error("not_found"), { status: 404 });
   } catch (e) {
     if (e.status === 401) return;
-    app.innerHTML = `<div class="wrap page">${empty(e.status === 404 ? t("common.notfound") : errText(e), `<a class="btn btn-green" href="#/">${t("common.home")}</a>`)}</div>`;
+    console.error(e);
+    app.innerHTML = `<div class="wrap page">${empty(e.status === 404 ? t("common.notfound.t") : t("err.generic"), e.status === 404 ? t("common.notfound") : "", `<a class="btn btn-ink" href="#/">${t("common.home")}</a>`, "camping")}</div>`;
   }
+  $("#app").focus({ preventScroll: true });
 }
 
 document.body.insertAdjacentHTML("beforeend", `<datalist id="lk-cities">${CITIES.map(([n, cp]) => `<option value="${esc(n)}">${cp}</option>`).join("")}</datalist>`);
 window.addEventListener("hashchange", route);
 refreshMe().then(route);
-setInterval(async () => { if (!S.me || document.hidden) return; const before = S.pending + S.unread; await refreshMe(); if (S.pending + S.unread !== before) header(); }, 60000);
+setInterval(async () => { if (!S.me || document.hidden) return; await refreshMe(); paintCounts(); }, 60000);
 })();

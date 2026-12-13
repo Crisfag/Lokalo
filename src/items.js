@@ -1,5 +1,5 @@
 // Matériel : annonces, recherche, calendrier, indisponibilités, promotions, photos.
-import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, percentFor, quote } from "./util.js";
+import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, percentFor, quote, feePercent } from "./util.js";
 import { requireUser, currentUser } from "./auth.js";
 
 export const CATEGORIES = ["diy", "garden", "cleaning", "moving", "party", "sport", "photo", "camping", "kids", "other"];
@@ -54,7 +54,7 @@ export async function promosOf(env, itemId) {
 const firstPhoto = (p) => { try { return JSON.parse(p)[0] || null; } catch { return null; } };
 
 const LIST_SQL = `SELECT i.id, i.title, i.category, i.city, i.postal_code, i.price_day, i.deposit, i.min_days, i.instant_book,
-  i.last_minute, i.auto_promo, i.photos, i.owner_id, i.created_at, u.name AS owner_name,
+  i.last_minute, i.auto_promo, i.discount_3d, i.discount_7d, i.views, i.photos, i.owner_id, i.created_at, u.name AS owner_name, u.avatar AS owner_avatar,
   (SELECT ROUND(AVG(rating), 1) FROM reviews r WHERE r.item_id = i.id) AS rating,
   (SELECT COUNT(*) FROM reviews r WHERE r.item_id = i.id) AS reviews
   FROM items i JOIN users u ON u.id = i.owner_id`;
@@ -66,7 +66,8 @@ function card(it, st, t) {
     id: it.id, title: it.title, category: it.category, city: it.city, postal_code: it.postal_code,
     province: province(it.postal_code), price_day: it.price_day, deposit: it.deposit, min_days: it.min_days,
     instant_book: !!it.instant_book, last_minute: !!it.last_minute, photo: firstPhoto(it.photos),
-    owner_id: it.owner_id, owner_name: (it.owner_name || "").split(" ")[0], rating: it.rating, reviews: it.reviews,
+    owner_id: it.owner_id, owner_name: (it.owner_name || "").split(" ")[0], owner_avatar: it.owner_avatar || "", rating: it.rating, reviews: it.reviews,
+    discount_3d: it.discount_3d, discount_7d: it.discount_7d, created_at: it.created_at,
     free_today: free(t), free_tomorrow: free(tm),
     promo_today: free(t) ? percentFor(it, t, st.promos, t) : 0,
     promo_tomorrow: free(tm) ? percentFor(it, tm, st.promos, t) : 0,
@@ -84,8 +85,10 @@ export async function search(request, env) {
   if (city) { where.push("(i.city = ? COLLATE NOCASE OR i.postal_code = ?)"); args.push(city, city); }
   if (u.get("max")) { where.push("i.price_day <= ?"); args.push(int(u.get("max"), 0, 1e7) * 100); }
   if (u.get("free") === "1") where.push("i.price_day = 0");
+  if (u.get("instant") === "1") where.push("i.instant_book = 1");
   if (u.get("owner")) { where.push("i.owner_id = ?"); args.push(str(u.get("owner"), 40)); }
-  const sort = { price: "i.price_day ASC", price_desc: "i.price_day DESC" }[u.get("sort")] || "i.created_at DESC";
+  const sort = { price: "i.price_day ASC", price_desc: "i.price_day DESC", rating: "rating DESC NULLS LAST, reviews DESC", popular: "i.views DESC" }[u.get("sort")] || "i.created_at DESC";
+  if (u.get("ids")) { const ids = str(u.get("ids"), 2000).split(",").filter((x) => /^[a-z0-9]+$/.test(x)).slice(0, 60); where.push(`i.id IN (${ids.map(() => "?").join(",") || "''"})`); args.push(...ids); }
   const rows = (await env.DB.prepare(`${LIST_SQL} WHERE ${where.join(" AND ")} ORDER BY ${sort} LIMIT 300`).bind(...args).all()).results;
 
   const t = today();
@@ -106,7 +109,8 @@ export async function search(request, env) {
     return c;
   }).filter(Boolean);
   if (u.get("deals") === "1") items = items.filter((c) => c.promo_today || c.promo_tomorrow || c.next_promo);
-  return json({ items: items.slice(0, 120), total: items.length });
+  const page = int(u.get("page"), 1, 50, 1), per = int(u.get("per"), 6, 60, 24);
+  return json({ items: items.slice((page - 1) * per, page * per), total: items.length, page, pages: Math.max(1, Math.ceil(items.length / per)) });
 }
 
 // Bons plans : libre aujourd'hui ou demain avec une remise.
@@ -142,33 +146,41 @@ async function ownedItem(request, env, id) {
 
 export async function detail(request, env, id) {
   const it = await env.DB.prepare(
-    `SELECT i.*, u.name AS owner_name, u.city AS owner_city, u.bio AS owner_bio, u.created_at AS owner_since
+    `SELECT i.*, u.name AS owner_name, u.city AS owner_city, u.bio AS owner_bio, u.avatar AS owner_avatar, u.created_at AS owner_since
        FROM items i JOIN users u ON u.id = i.owner_id WHERE i.id = ?`
   ).bind(id).first();
   if (!it) fail(404, "not_found");
   const viewer = await currentUser(request, env);
   const mine = viewer && viewer.id === it.owner_id;
   if (it.status !== "active" && !mine) fail(404, "not_found");
+  if (!mine && env.ctx) env.ctx.waitUntil(env.DB.prepare("UPDATE items SET views = views + 1 WHERE id = ?").bind(id).run());
   const t = today(), to = addDays(t, 120);
   const st = (await loadState(env, [id], t, to)).get(id);
   const calendar = dayRange(t, to).map((d) => ({
     day: d, state: st.booked.has(d) ? "booked" : st.blocked.has(d) ? "blocked" : "free",
     percent: percentFor(it, d, st.promos, t),
   }));
-  const [reviews, ownerStats] = await Promise.all([
+  const [reviews, ownerStats, similarRows, fav, ownerCount] = await Promise.all([
     env.DB.prepare(`SELECT r.rating, r.comment, r.created_at, u.name AS author FROM reviews r JOIN users u ON u.id = r.author_id
                      WHERE r.item_id = ? AND r.target_id = ? ORDER BY r.created_at DESC LIMIT 30`).bind(id, it.owner_id).all(),
     env.DB.prepare("SELECT ROUND(AVG(rating),1) rating, COUNT(*) n FROM reviews WHERE target_id = ?").bind(it.owner_id).first(),
+    env.DB.prepare(`${LIST_SQL} WHERE i.status = 'active' AND i.id != ? AND (i.category = ? OR i.owner_id = ?) ORDER BY (i.city = ?) DESC, i.created_at DESC LIMIT 8`).bind(id, it.category, it.owner_id, it.city).all(),
+    viewer ? env.DB.prepare("SELECT 1 FROM favorites WHERE user_id = ? AND item_id = ?").bind(viewer.id, id).first() : null,
+    env.DB.prepare("SELECT COUNT(*) n FROM items WHERE owner_id = ? AND status = 'active'").bind(it.owner_id).first(),
   ]);
+  const sim = similarRows.results;
+  const simState = await loadState(env, sim.map((r) => r.id), t, addDays(t, 1));
+  const similar = sim.map((r) => card(r, simState.get(r.id), t));
   return json({
     item: {
       id: it.id, title: it.title, description: it.description, category: it.category, city: it.city,
       postal_code: it.postal_code, province: province(it.postal_code), price_day: it.price_day, deposit: it.deposit,
       min_days: it.min_days, instant_book: !!it.instant_book, last_minute: !!it.last_minute, auto_promo: it.auto_promo,
+      discount_3d: it.discount_3d, discount_7d: it.discount_7d, views: it.views,
       photos: JSON.parse(it.photos || "[]"), status: it.status, created_at: it.created_at,
     },
-    owner: { id: it.owner_id, name: it.owner_name.split(" ")[0], city: it.owner_city, bio: it.owner_bio, since: it.owner_since, rating: ownerStats.rating, reviews: ownerStats.n },
-    calendar, promos: st.promos, reviews: reviews.results, mine: !!mine, today: t,
+    owner: { id: it.owner_id, name: it.owner_name.split(" ")[0], city: it.owner_city, bio: it.owner_bio, avatar: it.owner_avatar, since: it.owner_since, rating: ownerStats.rating, reviews: ownerStats.n, items: ownerCount.n },
+    calendar, promos: st.promos, reviews: reviews.results, mine: !!mine, today: t, similar, favorite: !!fav, fee_percent: feePercent(env),
   });
 }
 
@@ -178,7 +190,7 @@ export async function getQuote(request, env, id) {
   if (!it) fail(404, "not_found");
   const start = u.get("start"), end = u.get("end") || start;
   if (!isDay(start) || !isDay(end) || end < start) fail(400, "bad_dates");
-  return json({ quote: quote(it, start, end, await promosOf(env, id)), available: await isAvailable(env, id, start, end) });
+  return json({ quote: quote(it, start, end, await promosOf(env, id), feePercent(env)), available: await isAvailable(env, id, start, end) });
 }
 
 function readItem(b, user) {
@@ -194,6 +206,7 @@ function readItem(b, user) {
     price_day: int(Number(b.price_day) * 100, 0, 100000, 0), deposit: int(Number(b.deposit) * 100, 0, 500000, 0),
     min_days: int(b.min_days, 1, 30, 1), instant_book: b.instant_book ? 1 : 0, last_minute: b.last_minute ? 1 : 0,
     auto_promo: int(b.auto_promo, 0, 70, 0), status: b.status === "paused" ? "paused" : "active",
+    discount_3d: int(b.discount_3d, 0, 60, 0), discount_7d: int(b.discount_7d, 0, 70, 0),
   };
 }
 
@@ -204,10 +217,10 @@ export async function create(request, env) {
   if (n.n >= 100) fail(400, "too_many_items");
   const id = uid(8);
   await env.DB.prepare(
-    `INSERT INTO items (id, owner_id, title, description, category, city, postal_code, price_day, deposit, min_days, instant_book, last_minute, auto_promo, status, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO items (id, owner_id, title, description, category, city, postal_code, price_day, deposit, min_days, instant_book, last_minute, auto_promo, discount_3d, discount_7d, status, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(id, user.id, v.title, v.description, v.category, v.city, v.postal_code, v.price_day, v.deposit, v.min_days,
-    v.instant_book, v.last_minute, v.auto_promo, v.status, nowIso()).run();
+    v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, nowIso()).run();
   return json({ id }, 201);
 }
 
@@ -216,9 +229,9 @@ export async function update(request, env, id) {
   const v = readItem(await body(request), user);
   await env.DB.prepare(
     `UPDATE items SET title=?, description=?, category=?, city=?, postal_code=?, price_day=?, deposit=?, min_days=?,
-       instant_book=?, last_minute=?, auto_promo=?, status=? WHERE id=?`
+       instant_book=?, last_minute=?, auto_promo=?, discount_3d=?, discount_7d=?, status=? WHERE id=?`
   ).bind(v.title, v.description, v.category, v.city, v.postal_code, v.price_day, v.deposit, v.min_days,
-    v.instant_book, v.last_minute, v.auto_promo, v.status, id).run();
+    v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, id).run();
   return json({ ok: true });
 }
 
@@ -280,7 +293,7 @@ export async function mine(request, env) {
   const items = rows.map((r) => {
     const c = card(r, st.get(r.id), t), k = counts.get(r.id) || {};
     c.status = status.get(r.id);
-    c.auto_promo = r.auto_promo;
+    c.auto_promo = r.auto_promo; c.views = r.views;
     c.pending = k.pending || 0; c.upcoming = k.upcoming || 0; c.done = k.done || 0; c.earned = k.earned || 0;
     c.suggest_promo = c.status === "active" && c.free_tomorrow && !c.promo_tomorrow && r.price_day > 0;
     return c;
@@ -315,7 +328,7 @@ export async function updatePhotos(request, env, id) {
 }
 
 export async function servePhoto(env, key) {
-  if (!/^items\/[a-z0-9]+\/[a-z0-9]+\.(jpg|png|webp)$/.test(key)) return new Response("Not found", { status: 404 });
+  if (!/^(items|avatars)\/[a-z0-9]+\/[a-z0-9]+\.(jpg|png|webp)$/.test(key)) return new Response("Not found", { status: 404 });
   const obj = await env.PHOTOS.get(key);
   if (!obj) return new Response("Not found", { status: 404 });
   return new Response(obj.body, {
@@ -324,7 +337,7 @@ export async function servePhoto(env, key) {
 }
 
 export async function publicUser(request, env, id) {
-  const u = await env.DB.prepare("SELECT id, name, city, bio, created_at FROM users WHERE id = ?").bind(id).first();
+  const u = await env.DB.prepare("SELECT id, name, city, bio, avatar, created_at FROM users WHERE id = ?").bind(id).first();
   if (!u) fail(404, "not_found");
   const [reviews, stats] = await Promise.all([
     env.DB.prepare(`SELECT r.rating, r.comment, r.created_at, a.name AS author, i.title AS item FROM reviews r
@@ -333,7 +346,27 @@ export async function publicUser(request, env, id) {
     env.DB.prepare("SELECT ROUND(AVG(rating),1) rating, COUNT(*) n FROM reviews WHERE target_id = ?").bind(id).first(),
   ]);
   return json({
-    user: { id: u.id, name: u.name.split(" ")[0], city: u.city, bio: u.bio, since: u.created_at, rating: stats.rating, reviews: stats.n },
+    user: { id: u.id, name: u.name.split(" ")[0], city: u.city, bio: u.bio, avatar: u.avatar, since: u.created_at, rating: stats.rating, reviews: stats.n },
     reviews: reviews.results.map((r) => ({ ...r, author: r.author.split(" ")[0] })),
   });
+}
+
+export async function favorites(request, env) {
+  const user = await requireUser(request, env);
+  const ids = (await env.DB.prepare("SELECT item_id FROM favorites WHERE user_id = ? ORDER BY created_at DESC").bind(user.id).all()).results.map((r) => r.item_id);
+  if (!ids.length) return json({ items: [] });
+  const rows = (await env.DB.prepare(`${LIST_SQL} WHERE i.id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all()).results;
+  const t = today();
+  const st = await loadState(env, rows.map((r) => r.id), t, addDays(t, 1));
+  const byId = new Map(rows.map((r) => [r.id, card(r, st.get(r.id), t)]));
+  return json({ items: ids.map((i) => byId.get(i)).filter(Boolean) });
+}
+export async function setFavorite(request, env, id) {
+  const user = await requireUser(request, env);
+  if (request.method === "DELETE") await env.DB.prepare("DELETE FROM favorites WHERE user_id = ? AND item_id = ?").bind(user.id, id).run();
+  else {
+    if (!(await env.DB.prepare("SELECT 1 FROM items WHERE id = ?").bind(id).first())) fail(404, "not_found");
+    await env.DB.prepare("INSERT OR IGNORE INTO favorites (user_id, item_id, created_at) VALUES (?,?,?)").bind(user.id, id, nowIso()).run();
+  }
+  return json({ ok: true });
 }

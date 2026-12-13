@@ -1,0 +1,599 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T16:30:00Z",
+  "title": "Design System: Lokalo",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "canonical": "#141414",
+        "oklch": "oklch(19.1% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Encre Douce",
+        "canonical": "#4A4A4A",
+        "oklch": "oklch(40.9% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Encre Grise",
+        "canonical": "#6E6E6E",
+        "oklch": "oklch(53.8% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Ligne",
+        "canonical": "#E7E5E0",
+        "oklch": "oklch(92.2% 0.007 88.6)",
+        "tonalRamp": [
+          "#0C0B08",
+          "#262521",
+          "#43423E",
+          "#63615D",
+          "#84827E",
+          "#A7A5A0",
+          "#CBC9C4",
+          "#F0EEE9"
+        ]
+      },
+      "line-2": {
+        "role": "neutral",
+        "displayName": "Ligne Appuyée",
+        "canonical": "#D6D3CC",
+        "oklch": "oklch(86.7% 0.010 87.5)",
+        "tonalRamp": [
+          "#0D0B07",
+          "#272520",
+          "#44423C",
+          "#64615B",
+          "#85827C",
+          "#A8A59E",
+          "#CCC9C2",
+          "#F1EEE7"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Blanc",
+        "canonical": "#FFFFFF",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "bg-2": {
+        "role": "neutral",
+        "displayName": "Papier",
+        "canonical": "#F7F6F3",
+        "oklch": "oklch(97.3% 0.004 91.4)",
+        "tonalRamp": [
+          "#0C0B09",
+          "#262523",
+          "#434240",
+          "#62615F",
+          "#838280",
+          "#A6A5A2",
+          "#CAC9C6",
+          "#EFEEEB"
+        ]
+      },
+      "bg-3": {
+        "role": "neutral",
+        "displayName": "Papier Foncé",
+        "canonical": "#EFEDE8",
+        "oklch": "oklch(94.6% 0.007 88.6)",
+        "tonalRamp": [
+          "#0C0B08",
+          "#262521",
+          "#43423E",
+          "#63615D",
+          "#84827E",
+          "#A7A5A0",
+          "#CBC9C4",
+          "#F0EEE9"
+        ]
+      },
+      "sun": {
+        "role": "primary",
+        "displayName": "Jaune Bulle",
+        "canonical": "#FFD21A",
+        "oklch": "oklch(87.7% 0.176 92.7)",
+        "tonalRamp": [
+          "#170700",
+          "#3A1E00",
+          "#623900",
+          "#845900",
+          "#A77C00",
+          "#C2A231",
+          "#DCC888",
+          "#F8EED1"
+        ]
+      },
+      "sun-2": {
+        "role": "primary",
+        "displayName": "Jaune Pâle",
+        "canonical": "#FFE680",
+        "oklch": "oklch(92.5% 0.125 95.9)",
+        "tonalRamp": [
+          "#150800",
+          "#382000",
+          "#563F00",
+          "#775F00",
+          "#998100",
+          "#BDA43B",
+          "#DAC988",
+          "#F6EFD1"
+        ]
+      },
+      "sun-soft": {
+        "role": "primary",
+        "displayName": "Crème de Sélection",
+        "canonical": "#FFF6CC",
+        "oklch": "oklch(97.0% 0.055 97.3)",
+        "tonalRamp": [
+          "#120A00",
+          "#2D2500",
+          "#4A421D",
+          "#6A623C",
+          "#8B835D",
+          "#AEA67E",
+          "#D3CAA1",
+          "#F6EFD1"
+        ]
+      },
+      "red": {
+        "role": "secondary",
+        "displayName": "Rouge Promo",
+        "canonical": "#E5372A",
+        "oklch": "oklch(60.6% 0.212 29.2)",
+        "tonalRamp": [
+          "#240000",
+          "#520000",
+          "#860000",
+          "#BC0000",
+          "#D84D3E",
+          "#EC8374",
+          "#FCB5A9",
+          "#FFE5DF"
+        ]
+      },
+      "red-ink": {
+        "role": "secondary",
+        "displayName": "Rouge Encre",
+        "canonical": "#C42A1F",
+        "oklch": "oklch(53.6% 0.192 29.2)",
+        "tonalRamp": [
+          "#240000",
+          "#520000",
+          "#860000",
+          "#B5150E",
+          "#D84D3E",
+          "#EC8374",
+          "#FCB5A9",
+          "#FFE5DF"
+        ]
+      },
+      "red-soft": {
+        "role": "secondary",
+        "displayName": "Rouge Pâle",
+        "canonical": "#FDECEA",
+        "oklch": "oklch(95.6% 0.019 25.6)",
+        "tonalRamp": [
+          "#120807",
+          "#2E2220",
+          "#4C3E3D",
+          "#6C5D5C",
+          "#8D7E7D",
+          "#B1A19F",
+          "#D5C5C3",
+          "#FBEAE8"
+        ]
+      },
+      "green": {
+        "role": "tertiary",
+        "displayName": "Vert Libre",
+        "canonical": "#1E9E5A",
+        "oklch": "oklch(61.7% 0.147 153.8)",
+        "tonalRamp": [
+          "#001300",
+          "#003400",
+          "#005615",
+          "#007836",
+          "#189B57",
+          "#59BD7E",
+          "#9DDAB0",
+          "#DBF7E2"
+        ]
+      },
+      "green-ink": {
+        "role": "tertiary",
+        "displayName": "Vert Encre",
+        "canonical": "#167A45",
+        "oklch": "oklch(51.2% 0.121 154.0)",
+        "tonalRamp": [
+          "#001300",
+          "#003402",
+          "#005321",
+          "#0A7440",
+          "#3C9760",
+          "#62BB82",
+          "#9DDAB0",
+          "#DBF7E3"
+        ]
+      },
+      "green-soft": {
+        "role": "tertiary",
+        "displayName": "Vert Pâle",
+        "canonical": "#E3F5EA",
+        "oklch": "oklch(95.4% 0.024 159.1)",
+        "tonalRamp": [
+          "#030E08",
+          "#1B2921",
+          "#37463D",
+          "#56665C",
+          "#77877D",
+          "#99AAA0",
+          "#BDCEC4",
+          "#E2F4E9"
+        ]
+      },
+      "blue-soft": {
+        "role": "tertiary",
+        "displayName": "Bleu Pâle",
+        "canonical": "#E8F0FB",
+        "oklch": "oklch(95.2% 0.017 256.3)",
+        "tonalRamp": [
+          "#070B12",
+          "#20262D",
+          "#3C434B",
+          "#5B626B",
+          "#7C838D",
+          "#9EA6B0",
+          "#C2CAD4",
+          "#E7EFFA"
+        ]
+      },
+      "illo-sky": {
+        "role": "illustration",
+        "displayName": "Bleu Ciel",
+        "canonical": "#5AA9FF",
+        "oklch": "oklch(72.2% 0.148 252.3)",
+        "tonalRamp": [
+          "#00082B",
+          "#00215F",
+          "#003F8D",
+          "#0162B2",
+          "#3485D8",
+          "#64A9F5",
+          "#A1CDFF",
+          "#DCF1FF"
+        ]
+      },
+      "illo-leaf": {
+        "role": "illustration",
+        "displayName": "Vert Feuille",
+        "canonical": "#3DBE6E",
+        "oklch": "oklch(71.2% 0.161 152.2)",
+        "tonalRamp": [
+          "#001300",
+          "#003400",
+          "#005706",
+          "#00792D",
+          "#009C4F",
+          "#5DBC7C",
+          "#9FDAAE",
+          "#DCF7E2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Titre du bandeau d'accueil uniquement. Déclaré 850 dans le CSS, rendu 800 (graisses chargées : 400 à 800)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titre de page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titres de section ; 1.1rem dans les panneaux. Déclaré 750, rendu 800."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texte courant ; descriptions à 70ch au plus."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Boutons, puces, onglets, libellés de champ. Déclaré 650 dans le CSS, rendu 700."
+      },
+      "field-label": {
+        "displayName": "Étiquette intérieure",
+        "purpose": "Majuscules espacées dans la barre de recherche, la boîte de dates et les jours du calendrier ; jamais au-dessus d'un titre."
+      },
+      "brand": {
+        "displayName": "Logo (Baloo 2)",
+        "purpose": "Logo-bulle."
+      },
+      "sticker": {
+        "displayName": "Pastille (Baloo 2)",
+        "purpose": "Pastilles de promo, bulles, numéros d'étapes, initiales d'avatar."
+      }
+    },
+    "illustration": {
+      "stroke": "#141414",
+      "strokeWidth": "2.5px",
+      "lineJoin": "round",
+      "lineCap": "round",
+      "grid": "64px (scène d'accueil 360 × 270)",
+      "fills": "aplats francs, aucun dégradé",
+      "rotation": "−6° à +5° selon l'objet",
+      "categoryBackgrounds": {
+        "diy": "#FFF4C2",
+        "garden": "#DDF5E3",
+        "cleaning": "#E1EFFF",
+        "moving": "#F8EBD8",
+        "party": "#FFE4E1",
+        "sport": "#EEF0F3",
+        "photo": "#FFF4C2",
+        "camping": "#DDF5E3",
+        "kids": "#FFE6EF",
+        "other": "#FFE4E1"
+      }
+    },
+    "icons": {
+      "grid": "24px",
+      "strokeWidth": "2px (2.5 pour l'onglet actif)",
+      "lineCap": "round",
+      "lineJoin": "round",
+      "color": "currentColor",
+      "format": "SVG en ligne"
+    },
+    "shadows": [
+      {
+        "name": "ambient",
+        "value": "0 1px 2px rgba(20,20,20,.06), 0 8px 24px rgba(20,20,20,.08)",
+        "purpose": "Boîte de réservation, survol du bouton compte."
+      },
+      {
+        "name": "floating",
+        "value": "0 2px 6px rgba(20,20,20,.08), 0 24px 48px rgba(20,20,20,.14)",
+        "purpose": "Menus, toast, barre de recherche du bandeau."
+      },
+      {
+        "name": "contact",
+        "value": "0 1px 4px rgba(0,0,0,.12)",
+        "purpose": "Bouton favori sur photo, segment actif."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px #FFE680",
+        "purpose": "Halo jaune pâle des champs au focus (avec bordure encre)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Courbe unique des transitions et animations."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Survols, bordures, fonds, appui des boutons."
+      },
+      {
+        "name": "duration-base",
+        "value": "200ms",
+        "purpose": "Redressement du logo, bascule des tuiles de catégorie, interrupteurs."
+      },
+      {
+        "name": "duration-slow",
+        "value": "300ms",
+        "purpose": "Tiroir de filtres, toast, bascule des illustrations de carte."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "Toutes les animations et transitions sont neutralisées si prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet",
+        "value": "640px"
+      },
+      {
+        "name": "desktop",
+        "value": "960px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton principal encre",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "Action principale d'un écran : Chercher, Réserver.",
+      "html": "<button class=\"ds-btn-ink\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.6-3.6\"/></svg>Chercher</button>",
+      "css": ".ds-btn-ink{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:999px;border:2px solid transparent;font:700 1rem/1 var(--font, \"Figtree\", system-ui, sans-serif);text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .15s var(--ease, cubic-bezier(.2,.8,.2,1)),background .15s;background:var(--ink, #141414);color:#fff;} .ds-btn-ink:hover{background:#2C2C2C;} .ds-btn-ink:active{transform:translateY(1px) scale(.99);} .ds-btn-ink:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;} .ds-ic{width:18px;height:18px;flex:none;}"
+    },
+    {
+      "name": "Bouton jaune",
+      "kind": "button",
+      "refersTo": "button-sun",
+      "description": "Action de marque : proposer son matériel.",
+      "html": "<button class=\"ds-btn-sun\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>Proposer un objet</button>",
+      "css": ".ds-btn-sun{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:999px;border:2px solid transparent;font:700 1rem/1 var(--font, \"Figtree\", system-ui, sans-serif);text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .15s var(--ease, cubic-bezier(.2,.8,.2,1)),background .15s;background:var(--sun, #FFD21A);color:var(--ink, #141414);border-color:var(--ink, #141414);} .ds-btn-sun:hover{background:var(--sun-2, #FFE680);} .ds-btn-sun:active{transform:translateY(1px) scale(.99);} .ds-btn-sun:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;} .ds-ic{width:18px;height:18px;flex:none;}"
+    },
+    {
+      "name": "Bouton contour",
+      "kind": "button",
+      "refersTo": "button-line",
+      "description": "Action secondaire, bordure encre.",
+      "html": "<button class=\"ds-btn-line\">Ajouter au panier</button>",
+      "css": ".ds-btn-line{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:999px;border:2px solid transparent;font:700 1rem/1 var(--font, \"Figtree\", system-ui, sans-serif);text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .15s var(--ease, cubic-bezier(.2,.8,.2,1)),background .15s;background:#fff;color:var(--ink, #141414);border-color:var(--ink, #141414);} .ds-btn-line:hover{background:var(--bg-2, #F7F6F3);} .ds-btn-line:active{transform:translateY(1px) scale(.99);} .ds-btn-line:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;}"
+    },
+    {
+      "name": "Champ de saisie",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Champ standard de 48 px, halo jaune au focus.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-l\">Prix par jour</span><input class=\"ds-input\" placeholder=\"12\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:var(--font, \"Figtree\", system-ui, sans-serif);} .ds-field-l{font-weight:700;font-size:.92rem;color:var(--ink, #141414);} .ds-input{min-height:48px;padding:10px 14px;border:1.5px solid var(--line-2, #D6D3CC);border-radius:10px;background:#fff;font:400 1rem/1.4 var(--font, \"Figtree\", system-ui, sans-serif);color:var(--ink, #141414);transition:border-color .15s,box-shadow .15s;} .ds-input::placeholder{color:#9A9A9A;} .ds-input:hover{border-color:var(--ink-3, #6E6E6E);} .ds-input:focus{outline:none;border-color:var(--ink, #141414);box-shadow:0 0 0 3px var(--sun-2, #FFE680);}"
+    },
+    {
+      "name": "Puce de catégorie",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Filtre de catégorie ; active en encre pleine.",
+      "html": "<div class=\"ds-chips\"><a class=\"ds-chip ds-on\" href=\"#\">Tout</a><a class=\"ds-chip\" href=\"#\">Jardin</a><a class=\"ds-chip\" href=\"#\">Fête</a></div>",
+      "css": ".ds-chips{display:flex;gap:8px;flex-wrap:wrap;} .ds-chip{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line-2, #D6D3CC);background:#fff;color:var(--ink, #141414);font:700 .9rem/1 var(--font, \"Figtree\", system-ui, sans-serif);text-decoration:none;transition:border-color .15s;} .ds-chip:hover{border-color:var(--ink, #141414);} .ds-chip.ds-on{background:var(--ink, #141414);color:#fff;border-color:var(--ink, #141414);} .ds-chip:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;}"
+    },
+    {
+      "name": "Navigation (en-tête)",
+      "kind": "nav",
+      "refersTo": "logo-bubble",
+      "description": "Logo-bulle incliné, liens en pilule, panier avec compteur rouge.",
+      "html": "<header class=\"ds-hdr\"><a class=\"ds-logo\" href=\"#\"><span class=\"ds-bubble\">lokalo</span></a><nav class=\"ds-nav\"><a class=\"ds-link ds-on\" href=\"#\">Bons plans</a><a class=\"ds-icon-btn\" href=\"#\" aria-label=\"Panier\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z\"/><path d=\"M9 10V6.5a3 3 0 0 1 6 0V10\"/></svg><b class=\"ds-cnt\">2</b></a></nav></header>",
+      "css": ".ds-hdr{display:flex;align-items:center;gap:12px;height:64px;padding:0 16px;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line, #E7E5E0);font-family:var(--font, \"Figtree\", system-ui, sans-serif);} .ds-logo{text-decoration:none;} .ds-bubble{position:relative;display:inline-block;font:800 1.45rem/1 var(--font-bd, \"Baloo 2\", \"Figtree\", system-ui, sans-serif);letter-spacing:-.01em;background:var(--sun, #FFD21A);color:var(--ink, #141414);padding:7px 14px 4px;border:2.5px solid var(--ink, #141414);border-radius:14px;transform:rotate(-2deg);transition:transform .2s var(--ease, cubic-bezier(.2,.8,.2,1));} .ds-bubble::after{content:\"\";position:absolute;left:14px;bottom:-9px;width:12px;height:12px;background:var(--sun, #FFD21A);border-right:2.5px solid var(--ink, #141414);border-bottom:2.5px solid var(--ink, #141414);transform:skewY(35deg) rotate(10deg);} .ds-logo:hover .ds-bubble{transform:rotate(0);} .ds-nav{display:flex;align-items:center;gap:2px;margin-left:auto;} .ds-link{display:inline-flex;align-items:center;height:44px;padding:0 12px;border-radius:999px;color:var(--ink, #141414);text-decoration:none;font-weight:700;font-size:.95rem;} .ds-link:hover{background:var(--bg-2, #F7F6F3);} .ds-link.ds-on{background:var(--sun-soft, #FFF6CC);} .ds-icon-btn{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:999px;color:var(--ink, #141414);} .ds-icon-btn:hover{background:var(--bg-2, #F7F6F3);} .ds-icon-btn .ds-ic{width:22px;height:22px;} .ds-cnt{position:absolute;top:2px;right:0;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--red, #E5372A);color:#fff;font:800 11px/18px var(--font, \"Figtree\", system-ui, sans-serif);text-align:center;border:2px solid #fff;box-sizing:content-box;} .ds-link:focus-visible,.ds-icon-btn:focus-visible,.ds-logo:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;}"
+    },
+    {
+      "name": "Carte d'annonce",
+      "kind": "card",
+      "refersTo": "card-image",
+      "description": "Carte sans bordure : visuel 4:3 arrondi, pastille promo, favori, titre, méta, prix.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-img\"><svg class=\"ds-illo\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#FFD21A\" d=\"M8 20h30a7 7 0 0 1 0 14H26l-4 20H11l4-20h-7z\"/><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#141414\" d=\"M12 42h9l-1.6 8h-9z\"/><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#C9CED6\" d=\"M45 23h7v8h-7z\"/><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#fff\" d=\"M52 25.5h7v3h-7z\"/><circle stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#E5372A\" cx=\"22\" cy=\"27\" r=\"2.5\"/></svg><span class=\"ds-sticker\">−30 %<small>demain</small></span><button class=\"ds-fav\" aria-label=\"Favori\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 20s-7.2-4.5-9.3-8.8A4.9 4.9 0 0 1 12 6.4a4.9 4.9 0 0 1 9.3 4.8C19.2 15.5 12 20 12 20z\"/></svg></button></div><div class=\"ds-card-body\"><a class=\"ds-card-title\" href=\"#\">Perceuse à percussion Bosch</a><span class=\"ds-card-meta\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z\"/><circle cx=\"12\" cy=\"10\" r=\"2.3\"/></svg>Ixelles · 1,2 km</span><span class=\"ds-card-price\"><b>8 €</b><s>12 €</s><span>/ jour</span></span></div></article>",
+      "css": ".ds-card{width:260px;font-family:var(--font, \"Figtree\", system-ui, sans-serif);color:var(--ink, #141414);} .ds-card-img{position:relative;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#FFF4C2;display:grid;place-items:center;} .ds-illo{width:46%;height:auto;transform:rotate(-4deg);transition:transform .3s var(--ease, cubic-bezier(.2,.8,.2,1));} .ds-card:hover .ds-illo{transform:rotate(2deg) scale(1.05);} .ds-sticker{position:absolute;left:10px;top:10px;display:inline-flex;flex-direction:column;align-items:center;padding:6px 10px 4px;border:2.5px solid var(--ink, #141414);border-radius:12px;font:800 1.05rem/1 var(--font-bd, \"Baloo 2\", \"Figtree\", system-ui, sans-serif);transform:rotate(-5deg);background:var(--red, #E5372A);color:#fff;} .ds-sticker small{font:700 .66rem/1.2 var(--font, \"Figtree\", system-ui, sans-serif);text-transform:uppercase;letter-spacing:.04em;} .ds-fav{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:40px;height:40px;border-radius:999px;border:0;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.12);color:var(--ink, #141414);cursor:pointer;transition:transform .15s var(--ease, cubic-bezier(.2,.8,.2,1));} .ds-fav:hover{transform:scale(1.08);} .ds-fav:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;} .ds-fav .ds-ic{width:20px;height:20px;} .ds-card-body{padding:10px 2px 0;display:flex;flex-direction:column;gap:2px;} .ds-card-title{font-size:.98rem;font-weight:700;color:var(--ink, #141414);text-decoration:none;} .ds-card-title:hover{text-decoration:underline;} .ds-card-meta{display:flex;align-items:center;gap:3px;color:var(--ink-3, #6E6E6E);font-size:.88rem;} .ds-card-meta .ds-ic{width:14px;height:14px;} .ds-card-price{display:flex;align-items:baseline;gap:5px;} .ds-card-price b{font-size:1.05rem;font-weight:800;} .ds-card-price s,.ds-card-price span{color:var(--ink-3, #6E6E6E);font-size:.88rem;}"
+    },
+    {
+      "name": "État vide en bulle",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Illustration de catégorie inclinée qui parle dans une bulle bordée d'encre, puis une action.",
+      "html": "<div class=\"ds-hint\"><svg class=\"ds-hint-illo\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#FFD21A\" d=\"M8 20h30a7 7 0 0 1 0 14H26l-4 20H11l4-20h-7z\"/><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#141414\" d=\"M12 42h9l-1.6 8h-9z\"/><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#C9CED6\" d=\"M45 23h7v8h-7z\"/><path stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#fff\" d=\"M52 25.5h7v3h-7z\"/><circle stroke=\"#141414\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"#E5372A\" cx=\"22\" cy=\"27\" r=\"2.5\"/></svg><div class=\"ds-hint-body\"><p class=\"ds-hint-bubble\">Rien à faire pour l'instant.</p><a class=\"ds-more\" href=\"#\">Mes objets →</a></div></div>",
+      "css": ".ds-hint{display:flex;align-items:center;gap:14px;font-family:var(--font, \"Figtree\", system-ui, sans-serif);} .ds-hint-illo{width:56px;height:56px;flex:none;transform:rotate(-5deg);} .ds-hint-body{display:flex;flex-direction:column;align-items:flex-start;gap:8px;} .ds-hint-bubble{position:relative;margin:0;padding:10px 14px;border:2px solid var(--ink, #141414);border-radius:16px;background:#fff;font-weight:600;color:var(--ink-2, #4A4A4A);} .ds-hint-bubble::before,.ds-hint-bubble::after{content:\"\";position:absolute;top:50%;width:12px;height:16px;margin-top:-8px;clip-path:polygon(100% 0,0 50%,100% 100%);} .ds-hint-bubble::before{left:-12px;background:var(--ink, #141414);} .ds-hint-bubble::after{left:-8.5px;background:#fff;} .ds-more{font-weight:700;color:var(--ink, #141414);text-decoration:none;font-size:.92rem;} .ds-more:hover{text-decoration:underline;} .ds-more:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;}"
+    },
+    {
+      "name": "Bouton « proposer » de la barre d'onglets",
+      "kind": "button",
+      "refersTo": "tab-add",
+      "description": "Bouton central jaune, bordé d'encre, incliné de −3° sur téléphone.",
+      "html": "<a class=\"ds-tab-add\" href=\"#\" aria-label=\"Proposer un objet\"><svg class=\"ds-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg></a>",
+      "css": ".ds-tab-add{display:grid;place-items:center;width:52px;height:52px;border-radius:18px;background:var(--sun, #FFD21A);color:var(--ink, #141414);border:2.5px solid var(--ink, #141414);transform:rotate(-3deg);transition:transform .2s var(--ease, cubic-bezier(.2,.8,.2,1));} .ds-tab-add:hover{transform:rotate(0);} .ds-tab-add:focus-visible{outline:3px solid var(--ink, #141414);outline-offset:2px;} .ds-tab-add .ds-ic{width:26px;height:26px;stroke-width:2.6;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "La place du village en ligne claire",
+    "overview": "Lokalo est d'abord une place de marché familière : fond blanc, photos 4:3 sans cadre, grande recherche, prix lisibles. On comprend quoi, où, combien et quand avant de remarquer le dessin. La bande dessinée belge n'arrive que là où l'écran respire : logo-bulle, bandeau d'accueil jaune, illustrations de catégories, pastilles de promo, bulles des états vides, bouton « proposer ». Elle signe les moments vides ou festifs ; elle ne décore jamais la lecture.\n\nLe poids « BD » tient à trois moyens seulement : le trait d'encre de 2,5 px, les aplats francs et une légère rotation. Pas d'ombre portée dure, pas de dégradé, pas de texture. Tout le reste est un standard du marché soigné : densité réglable (grandes vignettes, compactes, liste), pilules arrondies, gris chauds, coins de 16 px. Le téléphone est la cible première : barre d'onglets en bas, cibles tactiles de 44 à 48 px, défilements horizontaux pour les catégories et les bons plans.\n\nLes couleurs portent un sens fixe : le jaune est la marque et la sélection, le rouge est le prix cassé et l'alerte, le vert est le « libre ». Une couleur ne change jamais de sens d'un écran à l'autre.",
+    "keyCharacteristics": [
+      "Fond blanc, encre presque noire, gris chauds (jamais de gris bleuté).",
+      "Jaune BD comme seule couleur de marque ; rouge réservé aux promos ; vert réservé à la disponibilité.",
+      "Cartes d'annonce sans bordure : la photo arrondie porte la carte.",
+      "Ligne claire : trait #141414 de 2,5 px, aplats, rotation de −6° à +5°, sur les objets dessinés uniquement.",
+      "Figtree partout ; Baloo 2 seulement pour la voix « dessinée » (logo, pastilles, bulles, chiffres d'étapes, initiales).",
+      "Icônes SVG au trait de 2 px, 24 px, bouts arrondis."
+    ],
+    "rules": [
+      {
+        "name": "La règle du sens fixe",
+        "body": "Jaune = marque et sélection, rouge = prix cassé ou alerte, vert = libre. Un bouton n'est jamais rouge pour « attirer l'œil », un badge n'est jamais vert pour « faire joli ».",
+        "section": "colors"
+      },
+      {
+        "name": "La règle du jaune porté",
+        "body": "Le jaune n'est jamais une couleur de texte ni de trait fin : c'est un aplat, toujours bordé ou recouvert d'encre.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle des gris chauds",
+        "body": "Tous les neutres tirent vers le papier (#F7F6F3, #E7E5E0) ; aucun gris froid ou bleuté.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle des deux voix",
+        "body": "Baloo 2 ne sert qu'aux objets dessinés : logo, pastilles, bulles, numéros d'étapes, initiales. Jamais un titre, jamais un paragraphe.",
+        "section": "typography"
+      },
+      {
+        "name": "La règle de l'étiquette intérieure",
+        "body": "Les majuscules espacées sont réservées aux étiquettes placées dans un champ ou une cellule. Elles ne surmontent jamais un titre.",
+        "section": "typography"
+      },
+      {
+        "name": "La règle du trait d'encre",
+        "body": "Le poids BD tient au trait #141414 de 2,5 px, aux aplats et à la légère rotation, rien d'autre. Aucune ombre portée dure décalée (sans flou) : elle a été retirée volontairement à la revue finale.",
+        "section": "elevation"
+      },
+      {
+        "name": "La règle du flottant seul",
+        "body": "Une ombre signale un objet qui flotte (menu, toast, boîte collante). Une carte posée dans la page n'a ni ombre ni bordure.",
+        "section": "elevation"
+      },
+      {
+        "name": "La règle de la légère rotation",
+        "body": "Seuls les objets dessinés penchent, entre −6° et +5° : logo (−2°), pastilles (−5°), bouton « proposer » (−3°), illustrations (−4° à −6°), bulles (+2°), maquette propriétaire (+1,5°). Au survol, ils se redressent ou basculent de quelques degrés. Une photo, une carte de grille ou un bloc de lecture ne penche jamais.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** dessiner toute nouvelle illustration en ligne claire : trait #141414 de 2,5 px, joints et bouts arrondis, aplats francs, grille de 64 px, sur le fond pastel de sa catégorie.",
+      "**Do** dessiner toute nouvelle icône au trait de 2 px dans une grille de 24 px, en SVG, couleur héritée du texte.",
+      "**Do** donner à chaque état vide une illustration inclinée et une bulle, puis une action.",
+      "**Do** garder le sens des couleurs : jaune pour la marque et la sélection, rouge pour le prix cassé, vert pour le libre.",
+      "**Do** viser des cibles tactiles de 44 px minimum (48 px pour les boutons et les champs).",
+      "**Do** prévoir chaque libellé en FR, NL et EN : les mots néerlandais sont plus longs, les boutons et puces doivent pouvoir s'allonger sans casser la ligne.",
+      "**Do** respecter la réduction des animations : transitions courtes (0,15 à 0,3 s, courbe cubic-bezier(.2,.8,.2,1)) et neutralisées si l'utilisateur le demande."
+    ],
+    "donts": [
+      "**Don't** ajouter d'ombre portée dure décalée sans flou, ni sur les pastilles, ni sur les boutons, ni sur les cartes.",
+      "**Don't** utiliser de texte en dégradé ni de dégradé décoratif ; les illustrations sont en aplats.",
+      "**Don't** placer d'étiquette en petites majuscules au-dessus d'un titre (kicker, surtitre).",
+      "**Don't** utiliser d'émoji comme icône ou comme illustration.",
+      "**Don't** poser de bordure latérale colorée épaisse sur une carte, une alerte ou un élément de liste.",
+      "**Don't** mettre de bordure ni d'ombre aux cartes d'annonce de la grille.",
+      "**Don't** faire pencher une photo, un bloc de texte ou une carte de grille.",
+      "**Don't** écrire un titre ou un paragraphe en Baloo 2.",
+      "**Don't** utiliser le jaune comme couleur de texte, ni le rouge hors promo, alerte ou suppression."
+    ]
+  }
+}
