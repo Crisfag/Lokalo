@@ -2,9 +2,10 @@
 //
 // Modèle « paiement séparé du virement » (Stripe Connect, comptes Express) :
 // 1. le propriétaire ouvre un compte de virement Stripe (une fois) ;
-// 2. la personne qui loue paie sur la page sécurisée de Stripe : prix de la location + frais de service ;
+// 2. la personne qui loue paie sur la page sécurisée de Stripe (prix + frais de service), ou avec sa cagnotte ;
 // 3. Lokalo garde l'argent pendant la location ;
-// 4. le lendemain de la fin, Lokalo vire le prix de la location au propriétaire et garde les frais.
+// 4. le lendemain de la fin, Lokalo vire le prix dans la cagnotte du propriétaire (son compte Stripe) et garde les frais ;
+// 5. le propriétaire vire sa cagnotte vers sa banque quand il veut (voir wallet.js).
 // Une annulation avant le virement rembourse tout.
 import { json, fail, nowIso, today, feePercent } from "./util.js";
 import { requireUser } from "./auth.js";
@@ -27,8 +28,10 @@ function form(obj, prefix = "", out = new URLSearchParams()) {
   return out;
 }
 
-export async function stripe(env, method, path, params, idempotencyKey) {
+// account : agir sur le compte Stripe d'un utilisateur (en-tête Stripe-Account).
+export async function stripe(env, method, path, params, idempotencyKey, account) {
   const headers = { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "stripe-version": "2024-06-20" };
+  if (account) headers["stripe-account"] = account;
   let url = API(env) + path, payload;
   if (params && method === "GET") url += "?" + form(params);
   else if (params) { payload = form(params).toString(); headers["content-type"] = "application/x-www-form-urlencoded"; }
@@ -90,11 +93,13 @@ export async function startOnboarding(request, env) {
     const a = await stripe(env, "POST", "/v1/accounts", {
       type: "express", country: "BE", email: user.email, default_currency: "eur", business_type: "individual",
       capabilities: { transfers: { requested: true } },
+      // Pas de virement automatique : les gains s'accumulent dans la cagnotte.
+      settings: { payouts: { schedule: { interval: "manual" } } },
       business_profile: { product_description: "Location de matériel entre particuliers sur Lokalo", mcc: "7394" },
       metadata: { user_id: user.id },
     }, `account-${user.id}`);
     account = a.id;
-    await env.DB.prepare("UPDATE users SET stripe_account = ? WHERE id = ?").bind(account, user.id).run();
+    await env.DB.prepare("UPDATE users SET stripe_account = ?, wallet_manual = 1 WHERE id = ?").bind(account, user.id).run();
   }
   const origin = originOf(env, request);
   const link = await stripe(env, "POST", "/v1/account_links", {
@@ -163,9 +168,20 @@ export async function pay(request, env, id) {
 }
 
 // Remboursement complet (annulation avant le virement au propriétaire).
+// Payé avec la cagnotte : l'argent retourne dans la cagnotte.
 export async function refundBooking(env, b) {
-  if (!stripeOn(env) || b.payment_status !== "paid" || !b.payment_intent) return false;
-  await stripe(env, "POST", "/v1/refunds", { payment_intent: b.payment_intent, metadata: { booking_id: b.id } }, `refund-${b.id}`);
+  if (!stripeOn(env) || b.payment_status !== "paid") return false;
+  if (b.paid_with === "wallet") {
+    const r = await env.DB.prepare("SELECT stripe_account FROM users WHERE id = ?").bind(b.renter_id).first();
+    if (!r || !r.stripe_account) return false;
+    await stripe(env, "POST", "/v1/transfers", {
+      amount: b.total + b.fee, currency: "eur", destination: r.stripe_account,
+      transfer_group: `booking_${b.id}`, metadata: { booking_id: b.id, kind: "refund" },
+    }, `refund-${b.id}`);
+  } else {
+    if (!b.payment_intent) return false;
+    await stripe(env, "POST", "/v1/refunds", { payment_intent: b.payment_intent, metadata: { booking_id: b.id } }, `refund-${b.id}`);
+  }
   await env.DB.prepare("UPDATE bookings SET payment_status = 'refunded', updated_at = ? WHERE id = ?").bind(nowIso(), b.id).run();
   return true;
 }
@@ -214,7 +230,7 @@ async function markPaid(env, session) {
   if (!b || ["paid", "transferred", "refunded"].includes(b.payment_status)) return;
   const pi = await stripe(env, "GET", `/v1/payment_intents/${session.payment_intent}`);
   const charge = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge && pi.latest_charge.id;
-  await env.DB.prepare("UPDATE bookings SET payment_status = 'paid', payment_intent = ?, charge_id = ?, paid_at = ?, updated_at = ? WHERE id = ?")
+  await env.DB.prepare("UPDATE bookings SET payment_status = 'paid', paid_with = 'card', payment_intent = ?, charge_id = ?, paid_at = ?, updated_at = ? WHERE id = ?")
     .bind(session.payment_intent, charge || null, nowIso(), nowIso(), id).run();
   // Payé trop tard (réservation expirée ou annulée entre-temps) : remboursement automatique.
   if (b.status !== "accepted") {

@@ -5,6 +5,7 @@ import * as items from "./items.js";
 import * as bookings from "./bookings.js";
 import * as pay from "./stripe.js";
 import * as deposit from "./deposit.js";
+import * as wallet from "./wallet.js";
 
 const routes = [
   ["POST", /^\/api\/auth\/signup$/, auth.signup],
@@ -27,7 +28,10 @@ const routes = [
   ["GET", /^\/api\/me\/payouts$/, pay.payoutStatus],
   ["POST", /^\/api\/me\/payouts$/, pay.startOnboarding],
   ["POST", /^\/api\/me\/payouts\/dashboard$/, pay.payoutDashboard],
+  ["GET", /^\/api\/me\/wallet$/, wallet.wallet],
+  ["POST", /^\/api\/me\/wallet\/payout$/, wallet.payout],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/pay$/, pay.pay],
+  ["POST", /^\/api\/bookings\/([a-z0-9]+)\/pay-wallet$/, wallet.payWithWallet],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit-card$/, deposit.saveCard],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit$/, deposit.decide],
   ["POST", /^\/api\/stripe\/webhook$/, pay.webhook],

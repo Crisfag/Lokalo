@@ -120,15 +120,30 @@ window.__demoPhoto = (key) => {
 };
 
 // ---------- Faux Stripe ----------
-let ST = { n: 0, accounts: {}, links: {}, sessions: {}, intents: {}, customers: {}, setups: {}, transfers: [], idem: {} };
+let ST = { n: 0, accounts: {}, links: {}, sessions: {}, intents: {}, customers: {}, setups: {}, transfers: [], payouts: [], balances: {}, idem: {} };
+// Cagnotte : solde de chaque compte (dans la démo, les gains sont disponibles tout de suite).
+const bal = (a) => ((ST.balances ||= {})[a] ||= { available: 0, pending: 0 });
 const sid = (p) => `${p}_demo${(++ST.n).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-function stripeApi(method, path, p, idemKey) {
+function stripeApi(method, path, p, idemKey, acct) {
   const key = idemKey && `${method} ${path} ${idemKey}`;
   if (key && ST.idem[key]) return [200, ST.idem[key]];
   const ok = (b) => { if (key) ST.idem[key] = b; dirty(); return [200, b]; };
   const nf = (what) => [404, { error: { message: `No such ${what}` } }];
   const m = path.split("/").filter(Boolean);
   if (method === "POST" && path === "/v1/accounts") { const a = { id: sid("acct"), object: "account", email: p.email, payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" } }; ST.accounts[a.id] = a; return ok(a); }
+  if (path === "/v1/balance") { const b = bal(acct); return ok({ object: "balance", available: [{ amount: b.available, currency: "eur" }], pending: [{ amount: b.pending, currency: "eur" }] }); }
+  if (path === "/v1/payouts") {
+    const b = bal(acct), amount = Number(p.amount);
+    if (!acct || amount > b.available) return [400, { error: { code: "balance_insufficient", message: "Insufficient funds" } }];
+    b.available -= amount; const po = { id: sid("po"), object: "payout", amount, account: acct, created: Date.now(), arrival_date: Math.floor(Date.now() / 1000) + 2 * 86400 };
+    (ST.payouts ||= []).push(po); return ok(po);
+  }
+  if (path === "/v1/charges" && (p.source || "").startsWith("acct_")) {
+    const b = bal(p.source), amount = Number(p.amount);
+    if (amount > b.available) return [400, { error: { code: "balance_insufficient", message: "Insufficient funds" } }];
+    b.available -= amount; return ok({ id: sid("py"), object: "charge", amount, source: { id: p.source } });
+  }
+  if (method === "POST" && m[1] === "accounts" && m[2] && !m[3]) { const a = ST.accounts[m[2]]; if (!a) return nf("account"); a.settings = { payouts: { schedule: { interval: "manual" } } }; return ok(a); }
   if (m[1] === "accounts" && m[3] === "login_links") return ok({ object: "login_link", url: `#/demo-stripe/virements/${m[2]}` });
   if (m[1] === "accounts" && m[2]) return ST.accounts[m[2]] ? ok(ST.accounts[m[2]]) : nf("account");
   if (path === "/v1/account_links") { ST.links[p.account] = p.return_url; return ok({ object: "account_link", url: `#/demo-stripe/inscription/${p.account}` }); }
@@ -153,7 +168,7 @@ function stripeApi(method, path, p, idemKey) {
   if (m[1] === "payment_intents" && m[3] === "capture") { const pi = ST.intents[m[2]]; if (!pi) return nf("payment_intent"); pi.status = "succeeded"; pi.amount_received = Number(p.amount_to_capture || pi.amount); return ok(pi); }
   if (m[1] === "payment_intents" && m[2]) return ST.intents[m[2]] ? ok(ST.intents[m[2]]) : nf("payment_intent");
   if (path === "/v1/refunds") return ok({ id: sid("re"), object: "refund", payment_intent: p.payment_intent, status: "succeeded" });
-  if (path === "/v1/transfers") { const t = { id: sid("tr"), object: "transfer", amount: Number(p.amount), destination: p.destination, kind: p["metadata[kind]"] || "rental", created: Date.now() }; ST.transfers.push(t); return ok(t); }
+  if (path === "/v1/transfers") { const t = { id: sid("tr"), object: "transfer", amount: Number(p.amount), destination: p.destination, kind: p["metadata[kind]"] || "rental", created: Date.now() }; ST.transfers.push(t); bal(p.destination).available += t.amount; return ok(t); }
   return [404, { error: { message: `Unknown route ${method} ${path}` } }];
 }
 async function hmacHex(secret, msg) {
@@ -196,7 +211,7 @@ window.fetch = async (input, init = {}) => {
   if (url.origin === STRIPE) {
     const body = init.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : Object.fromEntries(url.searchParams);
     const h = new Headers(init.headers || {});
-    const [status, data] = stripeApi((init.method || "GET").toUpperCase(), url.pathname, body, h.get("idempotency-key"));
+    const [status, data] = stripeApi((init.method || "GET").toUpperCase(), url.pathname, body, h.get("idempotency-key"), h.get("stripe-account"));
     return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
   }
   const local = url.origin === ORIGIN || (typeof raw === "string" && raw.startsWith("/"));
@@ -262,7 +277,7 @@ async function seed() {
     bert: { email: "bert@demo.lokalo.be", name: "Bert Peeters", city: "Gent", postal_code: "9000", phone: "0486 22 11 00", bio: "Klusser in hart en nieren.", lang: "nl" },
     chloe: { email: "chloe@demo.lokalo.be", name: "Chloé Martin", city: "Ixelles", postal_code: "1050", phone: "0477 55 66 77", bio: "Photographe le week-end, maman en semaine.", lang: "fr", online: true },
     dina: { email: "dina@demo.lokalo.be", name: "Dina Lambert", city: "Liège", postal_code: "4000", phone: "0499 11 22 33", bio: "Bricoleuse, tout mon outillage est entretenu.", lang: "fr", online: true },
-    eric: { email: "eric@demo.lokalo.be", name: "Éric Renard", city: "Liège", postal_code: "4020", phone: "0468 40 50 60", bio: "", lang: "fr" },
+    eric: { email: "eric@demo.lokalo.be", name: "Éric Renard", city: "Liège", postal_code: "4020", phone: "0468 40 50 60", bio: "", lang: "fr", online: true },
     sofie: { email: "sofie@demo.lokalo.be", name: "Sofie Janssens", city: "Antwerpen", postal_code: "2000", phone: "0472 98 76 54", bio: "Altijd op avontuur.", lang: "nl" },
     marc: { email: "marc@demo.lokalo.be", name: "Marc Lefèvre", city: "Charleroi", postal_code: "6000", phone: "0495 30 20 10", bio: "", lang: "fr" },
   };
@@ -295,6 +310,7 @@ async function seed() {
     ["sofie", "tent", { title: "Tente familiale 6 places", category: "camping", price_day: 18, deposit: 60, city: "Antwerpen", postal_code: "2000", description: "Twee slaapcabines, opzetten in 15 minuten." }, "tent"],
     ["sofie", "kajak", { title: "Kajak voor 2 personen", category: "sport", price_day: 25, deposit: 200, city: "Antwerpen", postal_code: "2000", description: "Met peddels en zwemvesten." }],
     ["sofie", "fiets", { title: "Fietsdrager voor 3 fietsen", category: "sport", price_day: 8, deposit: 30, city: "Mechelen", postal_code: "2800" }],
+    ["eric", "beton", { title: "Bétonnière 140 L", category: "diy", price_day: 20, deposit: 80, city: "Liège", postal_code: "4020", description: "Moteur électrique, se transporte dans un break." }],
     ["marc", "tondeuse", { title: "Tondeuse thermique 46 cm", category: "garden", price_day: 14, deposit: 50, city: "Charleroi", postal_code: "6000", last_minute: true }],
     ["marc", "shampoo", { title: "Shampouineuse pour moquette", category: "cleaning", price_day: 12, deposit: 40, city: "Charleroi", postal_code: "6000" }],
     ["marc", "cargo", { title: "Vélo cargo électrique", category: "sport", price_day: 35, deposit: 250, city: "Marcinelle", postal_code: "6001", description: "Caisse pour deux enfants, autonomie 60 km." }],
@@ -335,9 +351,9 @@ async function seed() {
     const id = await book(who, item, 40 + ago, 40 + ago + len - 1);
     const b = sdb.exec(`SELECT status FROM bookings WHERE id='${id}'`)[0].values[0][0];
     if (b === "pending") await act(owner, id, "accept");
-    sdb.run("UPDATE bookings SET start_day=?, end_day=?, status='completed', payment_status=CASE WHEN pay_online=1 THEN 'transferred' ELSE payment_status END, deposit_status=CASE WHEN deposit_hold=1 THEN 'released' ELSE deposit_status END WHERE id=?", [add(T, -ago - len + 1), add(T, -ago), id]);
+    sdb.run("UPDATE bookings SET start_day=?, end_day=?, status='completed', payment_status=CASE WHEN pay_online=1 THEN 'transferred' ELSE payment_status END, deposit_status=CASE WHEN deposit_hold=1 THEN 'released' ELSE deposit_status END, updated_at=? WHERE id=?", [add(T, -ago - len + 1), add(T, -ago), add(T, -ago + 1) + "T09:00:00.000Z", id]);
     const row = sdb.exec(`SELECT b.total, b.pay_online, u.stripe_account FROM bookings b JOIN users u ON u.id = b.owner_id WHERE b.id='${id}'`)[0].values[0];
-    if (row[1] && row[2]) ST.transfers.push({ id: sid("tr"), object: "transfer", amount: row[0], destination: row[2], kind: "rental", created: Date.parse(add(T, -ago + 1) + "T09:00:00Z") });
+    if (row[1] && row[2]) { ST.transfers.push({ id: sid("tr"), object: "transfer", amount: row[0], destination: row[2], kind: "rental", created: Date.parse(add(T, -ago + 1) + "T09:00:00Z") }); bal(row[2]).available += row[0]; }
     await C[who](`/api/bookings/${id}/review`, { json: { rating: rate, comment } });
     if (rateBack) await C[owner](`/api/bookings/${id}/review`, { json: { rating: rateBack, comment: commentBack } });
     return id;
@@ -348,6 +364,7 @@ async function seed() {
   await past("eric", "chloe", "raclette", 30, 1, 5, "Soirée raclette réussie, appareil comme neuf.", null);
   await past("chloe", "sofie", "tent", 45, 3, 5, "Tente spacieuse, montage facile. Sofie a même prêté des piquets en plus.", 5, "Netjes teruggebracht.");
   await past("bert", "anne", "tonnelle", 25, 2, 5, "Perfect voor ons tuinfeest!", 4, "Rien à redire.");
+  await past("marc", "eric", "beton", 15, 3, 5, "Bétonnière costaud, Éric m'a aidé à la charger.", 5, "Rendue nettoyée, nickel.");
 
   // Éric (locataire) : une réservation à payer, une demande en attente, une location payée avec caution.
   const k1 = await book("eric", "tonnelle", 9, 10, "Bonjour Anne, c'est pour l'anniversaire de ma fille samedi.");
@@ -425,11 +442,11 @@ window.__demoStripePage = async (app, p) => {
     return;
   }
   if (kind === "virements") {
-    const list = ST.transfers.filter((t) => t.destination === id).sort((a, b) => b.created - a.created);
+    const list = [...ST.transfers.filter((t) => t.destination === id), ...(ST.payouts || []).filter((p) => p.account === id).map((p) => ({ ...p, kind: "payout", amount: -p.amount }))].sort((a, b) => b.created - a.created);
     shell(L("Mes virements", "Mijn overschrijvingen", "My payouts"),
       `<p class="lead">${L("Sur le vrai site, ce tableau est celui de Stripe.", "Op de echte site is dit het overzicht van Stripe.", "On the real site, this is Stripe's dashboard.")}</p>
-      ${list.length ? `<ul class="demo-tr">${list.map((t) => `<li><span>${new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short" }).format(new Date(t.created))} · ${t.kind === "deposit" ? L("caution retenue", "ingehouden waarborg", "deposit kept") : L("location", "huur", "rental")}</span><b>${money(t.amount)}</b></li>`).join("")}</ul>` : `<p class="muted">${L("Aucun virement pour l'instant.", "Nog geen overschrijvingen.", "No payouts yet.")}</p>`}
-      <a class="btn btn-line" href="#/espace?tab=earnings">${L("Retour aux revenus", "Terug naar inkomsten", "Back to earnings")}</a>`);
+      ${list.length ? `<ul class="demo-tr">${list.map((t) => `<li><span>${new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short" }).format(new Date(t.created))} · ${t.kind === "payout" ? L("vers ton compte bancaire", "naar je bankrekening", "to your bank account") : t.kind === "refund" ? L("remboursement", "terugbetaling", "refund") : t.kind === "deposit" ? L("caution retenue", "ingehouden waarborg", "deposit kept") : L("location", "huur", "rental")}</span><b>${t.amount < 0 ? "−" + money(-t.amount) : money(t.amount)}</b></li>`).join("")}</ul>` : `<p class="muted">${L("Aucun virement pour l'instant.", "Nog geen overschrijvingen.", "No payouts yet.")}</p>`}
+      <a class="btn btn-line" href="#/espace?tab=earnings">${L("Retour à la cagnotte", "Terug naar de spaarpot", "Back to wallet")}</a>`);
     return;
   }
   go("#/");

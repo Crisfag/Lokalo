@@ -376,7 +376,7 @@ async function pageHome() {
 }
 
 function faq(n = 99) {
-  const qs = ["pay", "fees", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
+  const qs = ["pay", "fees", "wallet", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
   return `<div class="faq">${qs.map((k) => `<details><summary>${t("faq." + k + ".q")}${icon("down")}</summary><p>${t("faq." + k + ".a")}</p></details>`).join("")}</div>`;
 }
 
@@ -875,23 +875,45 @@ async function pageSpace(q) {
     $$("[data-view]").forEach((b) => b.onclick = () => { S.view = b.dataset.view; store.set("lk_view", S.view); $$("[data-view]").forEach((x) => x.classList.toggle("on", x === b)); const g = $("#fv .grid"); if (g) g.className = "grid grid-" + S.view; });
   } else if (tab === "earnings") {
     const [r, po] = await Promise.all([api("/api/bookings?role=owner"), api("/api/me/payouts").catch(() => ({ enabled: false }))]);
+    const w = po.ready ? await api("/api/me/wallet").catch(() => null) : null;
     const rows = r.bookings.filter((b) => ["completed", "accepted"].includes(b.status));
     const done = rows.filter((b) => b.status === "completed").reduce((s, b) => s + b.total, 0);
     const soon = rows.filter((b) => b.status === "accepted").reduce((s, b) => s + b.total, 0);
     const byMonth = {};
     rows.filter((b) => b.status === "completed").forEach((b) => { const m = b.end_day.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + b.total; });
     const poState = !po.enabled ? "off" : po.ready ? "ready" : po.account ? "pending" : "none";
-    const poPanel = `<section class="panel payouts payouts-${poState}"><div class="panel-head">${icon(poState === "ready" ? "check" : poState === "off" ? "euro" : "lock")}<div>
+    const poPanel = poState === "ready" ? "" : `<section class="panel payouts payouts-${poState}"><div class="panel-head">${icon(poState === "off" ? "euro" : "piggy")}<div>
         <h2>${t("po." + poState + ".t")}</h2><p>${t("po." + poState + ".d", { p: po.fee_percent || 0 })}</p></div></div>
-        ${poState === "none" ? `<button class="btn btn-ink" id="po-go">${t("po.start")}</button>` : poState === "pending" ? `<button class="btn btn-ink" id="po-go">${t("po.finish")}</button>` : poState === "ready" ? `<button class="btn btn-line" id="po-dash">${t("po.dashboard")} ${icon("arrow")}</button>` : ""}
+        ${poState === "none" ? `<button class="btn btn-ink" id="po-go">${t("po.start")}</button>` : poState === "pending" ? `<button class="btn btn-ink" id="po-go">${t("po.finish")}</button>` : ""}
       </section>`;
-    el.innerHTML = H(t("dash.tab.earnings")) + poPanel + `<div class="money-row"><div><small>${t("earn.done")}</small><b>${money(done)}</b></div><div><small>${t("earn.soon")}</small><b>${money(soon)}</b></div></div>
+    const canOut = w && w.available >= (w.min_payout || 100);
+    const MOVE_IC = { earned: "plus", refund: "left", spent: "bag", payout: "bank" };
+    const walPanel = w && w.ready ? `<section class="panel wallet">
+        <div class="wal-top"><div class="wal-art" aria-hidden="true">${illo("piggy")}</div>
+          <div class="wal-sum"><small>${t("wal.available")}</small><b class="wal-amt">${money(w.available)}</b>
+            ${w.pending ? `<p class="wal-pend">${icon("clock")}${t("wal.pending", { a: money(w.pending) })}</p>` : ""}</div></div>
+        <p class="wal-lead">${t("wal.lead")}</p>
+        ${canOut ? `<button class="btn btn-sun btn-lg wide" id="wal-out">${icon("bank")}${t("wal.payout", { a: money(w.available) })}</button>` : `<p class="wal-empty">${t("wal.empty")}</p>`}
+        <p class="small muted wal-tip">${icon("bag")}${t("wal.spend")}</p>
+        <div class="wal-foot"><span class="small muted">${icon("check")}${t("po.ready.d")}</span><button class="btn btn-ghost btn-sm" id="po-dash">${t("po.dashboard")} ${icon("arrow")}</button></div>
+      </section>
+      <section class="panel"><h2>${t("wal.history")}</h2>${w.moves.length ? `<ul class="moves">${w.moves.map((m) => `<li class="mv mv-${m.kind}">
+          <span class="mv-ic">${icon(MOVE_IC[m.kind])}</span>
+          <span class="mv-t">${m.booking ? `<a href="#/reservation/${m.booking}">${t("wal.m." + m.kind, { t: esc(m.title) })}</a>` : t("wal.m." + m.kind)}<small>${dayFmt((m.at || "").slice(0, 10), { day: "numeric", month: "long", year: "numeric" })}</small></span>
+          <b class="mv-a">${m.amount > 0 ? "+" : "−"}${money(Math.abs(m.amount))}</b></li>`).join("")}</ul>` : hint(t("wal.none"), "piggy")}</section>` : "";
+    el.innerHTML = H(t(w && w.ready ? "wal.t" : "dash.tab.earnings")) + poPanel + walPanel + `<div class="money-row"><div><small>${t("earn.done")}</small><b>${money(done)}</b></div><div><small>${t("earn.soon")}</small><b>${money(soon)}</b></div></div>
       ${Object.keys(byMonth).length ? `<section class="panel"><h2>${t("earn.by_month")}</h2><ul class="months">${Object.entries(byMonth).sort().reverse().map(([m, v]) => `<li><span>${monthFmt(m + "-01")}</span><span class="bar" style="--w:${Math.round(v / Math.max(...Object.values(byMonth)) * 100)}%"></span><b>${money(v)}</b></li>`).join("")}</ul></section>` : ""}
       <section class="panel"><h2>${t("earn.detail")}</h2>${rows.length ? `<table class="tbl"><thead><tr><th>${t("earn.item")}</th><th>${t("earn.dates")}</th><th>${t("earn.renter")}</th><th>${t("earn.status")}</th><th class="num">${t("earn.amount")}</th></tr></thead><tbody>${rows.map((b) => `<tr><td><a href="#/reservation/${b.id}">${esc(b.item_title)}</a></td><td>${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}</td><td>${esc(b.renter_name)}</td><td><span class="tags">${statusPill(b.status)}${payPill(b)}</span></td><td class="num">${money(b.total)}</td></tr>`).join("")}</tbody></table>` : hint(t("earn.none"), "moving", `<a class="more-link" href="#/espace/objet/nouveau">${t("dash.add")} ${icon("arrow")}</a>`)}</section>
-      <p class="small muted">${t("earn.note")}</p>`;
-    const go = $("#po-go", el), pd = $("#po-dash", el);
+      <p class="small muted">${t("earn.note")}${w && w.ready ? " " + t("wal.note") : ""}</p>`;
+    const go = $("#po-go", el), pd = $("#po-dash", el), out = $("#wal-out", el);
     if (go) go.onclick = async () => { go.disabled = true; try { const x = await api("/api/me/payouts", { method: "POST" }); location.href = x.url; } catch (e) { toast(errText(e), "err"); go.disabled = false; } };
     if (pd) pd.onclick = async () => { pd.disabled = true; try { const x = await api("/api/me/payouts/dashboard", { method: "POST" }); window.open(x.url, "_blank", "noopener"); } catch (e) { toast(errText(e), "err"); } pd.disabled = false; };
+    if (out) out.onclick = async () => {
+      if (!confirm(t("wal.payout.confirm", { a: money(w.available) }))) return;
+      out.disabled = true;
+      try { const x = await api("/api/me/wallet/payout", { method: "POST" }); toast(t("wal.payout.done", { a: money(x.amount) })); reload(); }
+      catch (e) { toast(errText(e), "err"); out.disabled = false; }
+    };
   } else {
     const u = S.me;
     el.innerHTML = H(t("dash.tab.settings")) + `
@@ -1091,6 +1113,9 @@ async function pageBooking(id, q) {
   app.innerHTML = `<div class="wrap page">${loading()}</div>`;
   const d = await api(`/api/bookings/${id}`);
   const b = d.booking, o = d.other, role = d.role;
+  // Cagnotte : proposée seulement à qui a déjà des gains en ligne.
+  const w = payDue(b) && role === "renter" && S.me.payouts_ready ? await api("/api/me/wallet").catch(() => null) : null;
+  const walOk = w && w.ready && w.available >= b.total + b.fee;
   const can = {
     accept: role === "owner" && b.status === "pending",
     cancel: b.status === "accepted" || (b.status === "pending" && role === "renter"),
@@ -1136,12 +1161,16 @@ async function pageBooking(id, q) {
           </dl>
           ${payDue(b) && role === "renter" ? `<div class="pay-box"><p class="pay-head"><b>${t("pay.due.t")}</b><strong>${money(b.total + b.fee)}</strong></p>
             <p class="small">${t("pay.due.d", { d: new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(b.payment_due_at)) })}</p>
-            <button class="btn btn-ink wide" id="paynow">${icon("lock")}${t("pay.btn")}</button><p class="small muted center">${t("pay.secure")}</p></div>` : ""}
+            ${walOk ? `<button class="btn btn-sun wide" id="paywal">${icon("piggy")}${t("wal.pay", { a: money(w.available) })}</button><p class="pay-or small muted"><span>${t("wal.or")}</span></p>` : ""}
+            <button class="btn ${walOk ? "btn-line" : "btn-ink"} wide" id="paynow">${icon("lock")}${t("pay.btn")}</button>
+            ${w && w.ready && !walOk && w.available > 0 ? `<p class="small muted wal-short">${icon("piggy")}${t("wal.pay.short", { a: money(b.total + b.fee - w.available) })}</p>` : ""}
+            <p class="small muted center">${t("pay.secure")}</p></div>` : ""}
+          ${role === "renter" && b.paid_with === "wallet" ? `<p class="small pay-note">${icon("piggy")}${t(b.payment_status === "refunded" ? "wal.refunded" : "wal.paid_with")}</p>` : ""}
           ${depBlock(b, role, o)}
           ${payDue(b) && role === "owner" ? `<p class="small pay-note">${icon("clock")}${t("pay.wait_owner")}</p>` : ""}
           ${role === "owner" && b.payment_status === "paid" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_paid")}</p>` : ""}
           ${role === "owner" && b.payment_status === "transferred" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_transferred")}</p>` : ""}
-          ${b.payment_status === "refunded" ? `<p class="small pay-note">${icon("left")}${t(role === "renter" ? "pay.refunded_renter" : "pay.refunded_owner")}</p>` : ""}
+          ${b.payment_status === "refunded" && !(role === "renter" && b.paid_with === "wallet") ? `<p class="small pay-note">${icon("left")}${t(role === "renter" ? "pay.refunded_renter" : "pay.refunded_owner")}</p>` : ""}
           <div class="row-btns col">
             ${can.accept ? `<button class="btn btn-ink" data-act="accept">${t("bk.accept")}</button><button class="btn btn-ghost" data-act="decline">${t("bk.decline")}</button>` : ""}
             ${can.complete ? `<button class="btn btn-ink" data-act="complete">${t("bk.complete")}</button>` : ""}
@@ -1154,6 +1183,13 @@ async function pageBooking(id, q) {
     </div></div>`;
   const thread = $("#thread"); thread.scrollTop = thread.scrollHeight;
   const pn = $("#paynow"); if (pn) pn.onclick = () => goPay(id, pn);
+  const pw = $("#paywal");
+  if (pw) pw.onclick = async () => {
+    if (!confirm(t("wal.pay.confirm", { a: money(b.total + b.fee) }))) return;
+    pw.disabled = true;
+    try { await api(`/api/bookings/${id}/pay-wallet`, { method: "POST" }); toast(t("wal.pay.done")); await refreshMe(); pageBooking(id); }
+    catch (e) { toast(errText(e), "err"); pw.disabled = false; }
+  };
   const cn = $("#cardnow"); if (cn) cn.onclick = () => goCard(id, cn);
   const rel = $("#dep-release"), clf = $("#dep-claim");
   if (rel) rel.onclick = async () => {

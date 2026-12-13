@@ -5,7 +5,9 @@ import http from "node:http";
 
 const PORT = Number(process.argv[2] || 12111);
 const calls = [];
-const store = { accounts: {}, sessions: {}, intents: {}, customers: {}, setups: {} };
+const store = { accounts: {}, sessions: {}, intents: {}, customers: {}, setups: {}, balances: {} };
+// Cagnotte : solde de chaque compte connecté (les virements arrivent d'abord « en attente » ; POST /_settle/:acct les rend disponibles).
+const bal = (a) => (store.balances[a] ||= { available: 0, pending: 0 });
 const idem = {};
 let n = 0;
 const id = (p) => `${p}_mock${(++n).toString(36)}${Date.now().toString(36)}`;
@@ -22,7 +24,8 @@ http.createServer(async (req, res) => {
   const p = Object.fromEntries(new URLSearchParams(raw));
   if (url.pathname === "/_calls") return send(res, 200, calls);
   if (!/^Bearer sk_/.test(req.headers.authorization || "")) return send(res, 401, { error: { message: "No API key" } });
-  calls.push({ method: req.method, path: url.pathname, params: p, idem: req.headers["idempotency-key"] || null });
+  const acct = req.headers["stripe-account"] || null;
+  calls.push({ method: req.method, path: url.pathname, params: p, idem: req.headers["idempotency-key"] || null, account: acct });
   const key = req.headers["idempotency-key"] && `${req.method} ${url.pathname} ${req.headers["idempotency-key"]}`;
   if (key && idem[key]) return send(res, 200, idem[key]);
   const ok = (body) => { if (key) idem[key] = body; calls[calls.length - 1].res = body; send(res, 200, body); };
@@ -31,6 +34,21 @@ http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/v1/accounts") {
     const a = { id: id("acct"), object: "account", email: p.email, country: p.country, payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" } };
     store.accounts[a.id] = a; return ok(a);
+  }
+  if (url.pathname === "/v1/balance") { const b = bal(acct); return ok({ object: "balance", available: [{ amount: b.available, currency: "eur" }], pending: [{ amount: b.pending, currency: "eur" }] }); }
+  if (m[0] === "_settle") { const b = bal(m[1]); b.available += b.pending; b.pending = 0; return ok(b); }
+  if (url.pathname === "/v1/payouts") {
+    const b = bal(acct); const amount = Number(p.amount);
+    if (!acct || amount > b.available) return send(res, 400, { error: { code: "balance_insufficient", message: "Insufficient funds" } });
+    b.available -= amount; return ok({ id: id("po"), object: "payout", amount, arrival_date: Math.floor(Date.now() / 1000) + 2 * 86400 });
+  }
+  if (url.pathname === "/v1/charges" && (p.source || "").startsWith("acct_")) {
+    const b = bal(p.source); const amount = Number(p.amount);
+    if (amount > b.available) return send(res, 400, { error: { code: "balance_insufficient", message: "Insufficient funds" } });
+    b.available -= amount; return ok({ id: id("py"), object: "charge", amount, source: { id: p.source } });
+  }
+  if (m[1] === "accounts" && m[2] && !m[3] && req.method === "POST") {
+    const a = store.accounts[m[2]]; a.settings = { payouts: { schedule: { interval: p["settings[payouts][schedule][interval]"] } } }; return ok(a);
   }
   if (m[1] === "accounts" && m[2] && req.method === "GET") {
     const a = store.accounts[m[2]]; return a ? ok(a) : send(res, 404, { error: { message: "No such account" } });
@@ -73,6 +91,11 @@ http.createServer(async (req, res) => {
     const pi = store.intents[m[2]]; return pi ? ok(pi) : send(res, 404, { error: { message: "No such payment_intent" } });
   }
   if (url.pathname === "/v1/refunds") return ok({ id: id("re"), object: "refund", payment_intent: p.payment_intent, status: "succeeded" });
+  if (url.pathname === "/v1/transfers") {
+    // Remboursement dans la cagnotte : disponible tout de suite ; gain de location : en attente.
+    const b = bal(p.destination);
+    if (p["metadata[kind]"] === "refund") b.available += Number(p.amount); else b.pending += Number(p.amount);
+  }
   if (url.pathname === "/v1/transfers") return ok({ id: id("tr"), object: "transfer", amount: Number(p.amount), destination: p.destination, source_transaction: p.source_transaction });
   send(res, 404, { error: { message: `Unknown route ${req.method} ${url.pathname}` } });
 }).listen(PORT, "127.0.0.1", () => console.log(`Faux Stripe sur http://127.0.0.1:${PORT}`));

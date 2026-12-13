@@ -827,3 +827,35 @@ input::placeholder, textarea::placeholder { color: #9A9A9A; }
 .dep-more summary { cursor: pointer; font-weight: 650; font-size: .9rem; padding: 8px 0; }
 .dep-more .form { display: grid; gap: 10px; margin-top: 6px; }
 .dep-claim blockquote { margin: 0 0 8px 26px; padding: 8px 12px; border-left: 3px solid var(--line-2); color: var(--ink-2); font-size: .9rem; }
+
+/* ---------- Cagnotte ---------- */
+.wallet { border: 2.5px solid var(--ink); background: var(--sun-soft); box-shadow: 5px 5px 0 var(--ink); }
+.wal-top { display: flex; align-items: center; gap: 18px; }
+.wal-art .illo { width: 92px; height: 92px; display: block; }
+.wal-sum small { display: block; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; }
+.wal-amt { display: block; font-size: clamp(2.2rem, 7vw, 3.2rem); font-weight: 900; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.wal-pend { display: flex; gap: 6px; align-items: center; margin: 6px 0 0; font-size: .92rem; font-weight: 600; }
+.wal-lead { margin: 14px 0; }
+.wal-empty { margin: 0 0 8px; padding: 12px 14px; border-radius: 12px; background: #fff; border: 2px dashed var(--ink); }
+.wal-tip { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; }
+.wal-foot { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 2px solid rgba(20,20,20,.12); }
+.wal-foot > span { display: flex; gap: 6px; align-items: center; flex: 1 1 260px; }
+.wal-foot .ic, .wal-tip .ic, .wal-pend .ic { flex: none; width: 18px; height: 18px; }
+#wal-out { font-size: 1.05rem; }
+.moves { list-style: none; margin: 0; padding: 0; }
+.mv { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.mv:last-child { border-bottom: 0; }
+.mv-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--ink); background: var(--bg-2); }
+.mv-earned .mv-ic, .mv-refund .mv-ic { background: var(--green-soft); }
+.mv-payout .mv-ic { background: var(--sun); }
+.mv-ic .ic { width: 18px; height: 18px; }
+.mv-t { display: flex; flex-direction: column; min-width: 0; }
+.mv-t a { color: inherit; font-weight: 650; }
+.mv-t small { color: var(--ink-3); }
+.mv-a { font-variant-numeric: tabular-nums; font-weight: 800; white-space: nowrap; }
+.mv-earned .mv-a, .mv-refund .mv-a { color: var(--green-ink); }
+.pay-or { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px !important; }
+.pay-or::before, .pay-or::after { content: ""; flex: 1; height: 2px; background: rgba(20,20,20,.15); }
+.wal-short { display: flex; gap: 6px; align-items: center; margin-top: 8px !important; }
+.wal-short .ic { flex: none; width: 16px; height: 16px; }
+@media (max-width: 520px) { .wal-art .illo { width: 64px; height: 64px; } .wal-top { gap: 12px; } }

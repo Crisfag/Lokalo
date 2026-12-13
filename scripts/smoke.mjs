@@ -267,6 +267,58 @@ else {
   const h3 = (await mock("/_calls")).filter((c) => c.path === "/v1/payment_intents" && c.method === "POST" && c.params["metadata[booking_id]"] === c3.data.id).pop();
   await dina(`/api/bookings/${c3.data.id}/action`, { method: "POST", json: { action: "cancel" } });
   check((await mock("/_calls")).some((c) => c.path === `/v1/payment_intents/${h3.res.id}/cancel`) && (await eric(`/api/bookings/${c3.data.id}`)).data.booking.deposit_status === "released", "annulée : caution libérée sur la carte");
+
+  // Cagnotte : les gains restent sur le compte Stripe ; virement en un clic ou paiement d'une location.
+  check(acct.params["settings[payouts][schedule][interval]"] === "manual", "compte créé sans virement automatique (cagnotte)");
+  const w0 = (await dina("/api/me/wallet")).data;
+  check(w0.ready && w0.available === 0 && w0.pending >= 1000, "cagnotte : 10 € en route");
+  check((await dina("/api/me/wallet/payout", { method: "POST", json: {} })).data.error === "wallet_empty", "rien à virer tant que ce n'est pas disponible");
+  check((await eric("/api/me/wallet")).data.ready === false, "pas de cagnotte sans paiements en ligne");
+  await mock(`/_settle/${acct.res.id}`, "POST");
+  const w1 = (await dina("/api/me/wallet")).data;
+  const A = w0.pending;
+  check(w1.available === A && A >= 1000 && w1.moves.some((m) => m.kind === "earned" && m.amount === 1000 && m.booking === k1.data.id), "cagnotte : gains disponibles, location dans l'historique");
+  // Éric active aussi les paiements et loue un objet ; Dina le paie avec sa cagnotte.
+  await eric("/api/me/payouts", { method: "POST", json: {} });
+  const eacct = (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST").pop().res.id;
+  await hook("account.updated", { id: eacct, payouts_enabled: true, capabilities: { transfers: "active" } });
+  const ei = (await eric("/api/items", { method: "POST", json: { title: "Brouette", category: "garden", price_day: 5, city: "Liège", postal_code: "4020", instant_book: true, last_minute: true } })).data.id;
+  const ei2 = (await eric("/api/items", { method: "POST", json: { title: "Bétonnière", category: "diy", price_day: 40, city: "Liège", postal_code: "4020", instant_book: true, last_minute: true } })).data.id;
+  const wb = await dina("/api/bookings", { method: "POST", json: { item_id: ei, start_day: add(T, 3), end_day: add(T, 3) } });
+  check(wb.data.to_pay === 535, "location à 5,35 €");
+  check((await eric(`/api/bookings/${wb.data.id}/pay-wallet`, { method: "POST", json: {} })).status === 404, "seule la personne qui loue paie avec sa cagnotte");
+  const wb2 = await dina("/api/bookings", { method: "POST", json: { item_id: ei2, start_day: add(T, 3), end_day: add(T, 3) } });
+  check((await dina(`/api/bookings/${wb2.data.id}/pay-wallet`, { method: "POST", json: {} })).data.error === "wallet_short", "cagnotte insuffisante refusée (42,80 €)");
+  const pw1 = await dina(`/api/bookings/${wb.data.id}/pay-wallet`, { method: "POST", json: {} });
+  check(pw1.status === 200 && pw1.data.amount === 535, "payé avec la cagnotte");
+  const dch = (await mock("/_calls")).filter((c) => c.path === "/v1/charges" && c.params["metadata[booking_id]"] === wb.data.id);
+  check(dch.length === 1 && dch[0].params.source === acct.res.id && dch[0].params.amount === "535", "5,35 € prélevés sur le compte Stripe de Dina");
+  const wv = (await dina(`/api/bookings/${wb.data.id}`)).data;
+  check(wv.booking.payment_status === "paid" && wv.booking.paid_with === "wallet", "réservation payée (cagnotte)");
+  check((await eric("/api/notifications")).data.notifications.some((x) => x.kind === "paid"), "Éric prévenu du paiement");
+  check((await dina("/api/me/wallet")).data.available === A - 535, "cagnotte : 5,35 € en moins");
+  check((await dina(`/api/bookings/${wb.data.id}/pay-wallet`, { method: "POST", json: {} })).status === 400, "pas de double paiement par la cagnotte");
+  // Annulée : l'argent retourne dans la cagnotte.
+  await dina(`/api/bookings/${wb.data.id}/action`, { method: "POST", json: { action: "cancel" } });
+  const rtr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === wb.data.id);
+  check(rtr.length === 1 && rtr[0].params.destination === acct.res.id && rtr[0].params.amount === "535" && rtr[0].params["metadata[kind]"] === "refund", "annulée : 5,35 € reversés dans la cagnotte");
+  const w2 = (await dina("/api/me/wallet")).data;
+  check(w2.available === A && w2.moves.some((m) => m.kind === "refund") && w2.moves.some((m) => m.kind === "spent"), "cagnotte : montant revenu, historique complet");
+  // Nouvelle location payée avec la cagnotte, rendue : Éric reçoit ses 5 € depuis ce prélèvement.
+  const wb3 = await dina("/api/bookings", { method: "POST", json: { item_id: ei, start_day: T, end_day: T } });
+  await dina(`/api/bookings/${wb3.data.id}/pay-wallet`, { method: "POST", json: {} });
+  await dina(`/api/bookings/${wb3.data.id}/action`, { method: "POST", json: { action: "complete" } });
+  await new Promise((r) => setTimeout(r, 400));
+  const etr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === wb3.data.id && !c.params["metadata[kind]"]);
+  check(etr.length === 1 && etr[0].params.destination === eacct && etr[0].params.amount === "500" && etr[0].params.source_transaction.startsWith("py_"), "5 € virés dans la cagnotte d'Éric");
+  // Virement de la cagnotte vers la banque, en un clic.
+  const out = await dina("/api/me/wallet/payout", { method: "POST", json: {} });
+  check(out.status === 200 && out.data.amount === A - 535, "cagnotte virée en entier");
+  const pc = (await mock("/_calls")).filter((c) => c.path === "/v1/payouts").pop();
+  check(pc.account === acct.res.id && pc.params.amount === String(A - 535) && pc.params.currency === "eur", "virement Stripe depuis le compte de Dina");
+  const w3 = (await dina("/api/me/wallet")).data;
+  check(w3.available === 0 && w3.moves[0].kind === "payout" && w3.moves[0].amount === -(A - 535), "cagnotte vide, virement dans l'historique");
+  check((await dina("/api/me/wallet/payout", { method: "POST", json: {} })).data.error === "wallet_empty", "pas de second virement à vide");
 }
 
 // Notifications et boîte de réception

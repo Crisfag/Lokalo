@@ -26,7 +26,7 @@ export async function currentUser(request, env) {
   const m = (request.headers.get("cookie") || "").match(new RegExp(`${COOKIE}=([a-z0-9]+)`));
   if (!m) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.created_at
+    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.payouts_ready, u.created_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > ?`
   ).bind(m[1], nowIso()).first();

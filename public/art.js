@@ -38,12 +38,15 @@ const P = {
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  piggy: '<path d="M4.6 13a7 5.6 0 0 1 12.6-3.4h1.3l-.4 2h1.4v3.4h-1.6a7 5.6 0 0 1-2.4 2.3V20h-2.6v-1.4h-3V20H7.3v-2.4A5.6 5.6 0 0 1 4.6 13z"/><path d="M9.5 8.6l-.6-3 2.6 1.8M10.2 10.5h3"/><circle cx="15.2" cy="12" r=".7" fill="currentColor" stroke="none"/>',
+  bank: '<path d="M3.5 9.5 12 4l8.5 5.5z"/><path d="M5.5 10v7M10 10v7M14 10v7M18.5 10v7M3.5 20h17"/>',
 };
 window.icon = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ""}</svg>`;
 
 // Ligne claire : trait #141414 de 2.5, aplats francs, pas de dégradé.
 const K = 'stroke="#141414" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"';
 const A = {
+  piggy: `<circle ${K} fill="#FFD21A" cx="33" cy="10" r="6.5"/><path ${K} fill="none" d="M31 10h4"/><path ${K} fill="#FF8FB1" d="M8 36c0-10 10-17 23-17 8 0 14 2.6 18 7h5l-1 5h5v10h-5c-2 3-4.6 5-8 6.4V55h-8v-4h-12v4h-8v-6.5C11 46 8 41.5 8 36z"/><path ${K} fill="#FF8FB1" d="M22 20.5 20 12l9 6"/><path ${K} fill="none" d="M27 25h11"/><circle cx="46" cy="33" r="2" fill="#141414"/><path ${K} fill="none" d="M8 34c-3 0-5-2-4-5"/>`,
   diy: `<path ${K} fill="#FFD21A" d="M8 20h30a7 7 0 0 1 0 14H26l-4 20H11l4-20h-7z"/><path ${K} fill="#141414" d="M12 42h9l-1.6 8h-9z"/><path ${K} fill="#C9CED6" d="M45 23h7v8h-7z"/><path ${K} fill="#fff" d="M52 25.5h7v3h-7z"/><circle ${K} fill="#E5372A" cx="22" cy="27" r="2.5"/>`,
   garden: `<path ${K} fill="#3DBE6E" d="M12 30h26v20a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5z"/><path ${K} fill="#3DBE6E" d="m38 36 15-13 4.5 4.5L42 41z"/><path ${K} fill="#fff" d="m52.5 20.5 7 7-3 2-6-6z"/><path ${K} fill="none" d="M17 30c0-9 16-9 16 0"/><path ${K} fill="#9BE06E" d="M6 16c7-9 17-8 19-5-3 8-13 9-19 5z"/><path ${K} fill="none" d="M9 15c5-1 9-2 13-4"/>`,
   cleaning: `<path ${K} fill="#5AA9FF" d="M20 26h20l3.5 27a4 4 0 0 1-4 4.5H20.5a4 4 0 0 1-4-4.5z"/><path ${K} fill="#fff" d="M23 14h15v12H23z"/><path ${K} fill="#E5372A" d="M38 16h11l-4.5 7H38z"/><path ${K} fill="#FFD21A" d="M23 37h17v9H23z"/><circle ${K} fill="#fff" cx="54" cy="11" r="3"/><circle ${K} fill="#fff" cx="58" cy="21" r="2"/>`,

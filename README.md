@@ -50,15 +50,25 @@ Un objet payé en main propre ne coûte rien : Lokalo ne pourrait pas encaisser 
 ## Paiement en ligne (Stripe, Bancontact et carte)
 
 Fonctionnement :
-- Le propriétaire active ses virements depuis Mon espace → Revenus (compte Stripe Express,
+- Le propriétaire active ses paiements en ligne depuis Mon espace → Cagnotte (compte Stripe Express,
   identité et IBAN saisis chez Stripe, jamais chez Lokalo).
 - Dès que ses virements sont actifs, ses objets se paient en ligne. Avant, en main propre.
 - Réservation confirmée → la personne qui loue a 24 h pour payer (3 h si la location
   commence aujourd'hui ou demain). Sans paiement, les dates se libèrent toutes seules.
 - Les coordonnées s'affichent une fois le paiement reçu.
-- Lokalo garde l'argent pendant la location, puis vire le prix au propriétaire le
-  lendemain de la fin (tâche planifiée toutes les heures). Les frais restent à Lokalo.
+- Lokalo garde l'argent pendant la location, puis vire le prix dans la cagnotte du
+  propriétaire le lendemain de la fin (tâche planifiée toutes les heures). Les frais restent à Lokalo.
 - Annulation avant le virement : remboursement complet, frais compris.
+- Cagnotte : les comptes Stripe sont ouverts sans virement automatique vers la banque
+  (« manual payouts » ; les comptes plus anciens passent en manuel à la première visite).
+  Les gains s'accumulent donc sur le compte Stripe du propriétaire, à son nom : Lokalo ne
+  garde pas cet argent, ce qui évite d'avoir à être un établissement de paiement. Ensuite :
+  - « Virer sur mon compte » envoie tout le disponible vers son IBAN (virement Stripe) ;
+  - « Payer avec ma cagnotte » règle une location : Lokalo prélève le montant sur son compte
+    Stripe (« account debit », possible pour les comptes Express de l'Espace économique européen),
+    puis la suite est la même qu'un paiement par carte. Annulation : l'argent revient dans la cagnotte.
+  - Stripe limite la durée pendant laquelle un solde peut rester sans virement : au-delà, il
+    le vire d'office. Vérifier la durée exacte pour la Belgique dans le tableau de bord Stripe.
 - Caution : par défaut, elle se règle à la remise. Le propriétaire peut cocher
   « Bloquer la caution sur la carte du locataire » sur son annonce (virements actifs requis) :
   - après le paiement, la personne qui loue enregistre une carte chez Stripe (rien n'est
@@ -129,7 +139,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 119 vérifications (inscription aux virements, paiement
+Le test complet passe alors à 140 vérifications (inscription aux virements, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)
