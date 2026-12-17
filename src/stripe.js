@@ -209,8 +209,16 @@ export async function processTransfers(env) {
 
 // ---------- Webhook ----------
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+// Deux points de réception chez Stripe : événements du compte Lokalo, et événements des comptes
+// des propriétaires (Connect). Chacun a sa propre clé de signature.
 async function verify(env, raw, header) {
-  if (!env.STRIPE_WEBHOOK_SECRET || !header) return false;
+  for (const secret of [env.STRIPE_WEBHOOK_SECRET, env.STRIPE_CONNECT_WEBHOOK_SECRET]) {
+    if (secret && (await verifyWith(secret, raw, header))) return true;
+  }
+  return false;
+}
+async function verifyWith(secret, raw, header) {
+  if (!header) return false;
   const parts = {};
   const sigs = [];
   for (const p of header.split(",")) {
@@ -218,7 +226,7 @@ async function verify(env, raw, header) {
     if (k === "t") parts.t = v; else if (k === "v1") sigs.push(v);
   }
   if (!parts.t || !sigs.length || Math.abs(Date.now() / 1000 - Number(parts.t)) > 300) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.STRIPE_WEBHOOK_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const expected = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${parts.t}.${raw}`)));
   return sigs.some((s) => s.length === expected.length && [...s].reduce((acc, c, i) => acc | (c.charCodeAt(0) ^ expected.charCodeAt(i)), 0) === 0);
 }
