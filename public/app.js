@@ -220,7 +220,7 @@ async function openNotifs(pop) {
     const d = await api("/api/notifications");
     pop.innerHTML = `<div class="pop-title">${t("nav.notifications")}</div>` + (d.notifications.length
       ? `<ul class="notif-list">${d.notifications.map((n) => `<li class="${n.read_at ? "" : "new"}"><a href="#/reservation/${n.booking_id}">
-          <span class="notif-ic n-${n.kind}">${icon({ request: "inbox", accepted: "check", declined: "close", cancelled: "close", message: "chat", review: "star" }[n.kind] || "bell")}</span>
+          <span class="notif-ic n-${n.kind}">${icon({ request: "inbox", accepted: "check", declined: "close", cancelled: "close", message: "chat", review: "star", check_pickup: "camera", check_pickup_issues: "camera", check_return: "camera", check_return_issues: "camera" }[n.kind] || "bell")}</span>
           <span><span class="notif-t">${t("notif." + n.kind, { actor: esc(n.actor), item: esc(n.item_title) })}</span><small>${ago(n.created_at)}</small></span></a></li>`).join("")}</ul>`
       : `<p class="pop-empty">${t("notif.none")}</p>`);
     if (S.notifs) { await api("/api/notifications/read", { method: "POST", json: {} }); S.notifs = 0; paintCounts(); }
@@ -376,7 +376,7 @@ async function pageHome() {
 }
 
 function faq(n = 99) {
-  const qs = ["pay", "fees", "wallet", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
+  const qs = ["pay", "fees", "wallet", "check", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
   return `<div class="faq">${qs.map((k) => `<details><summary>${t("faq." + k + ".q")}${icon("down")}</summary><p>${t("faq." + k + ".a")}</p></details>`).join("")}</div>`;
 }
 
@@ -770,6 +770,8 @@ const statusPill = (s) => `<span class="st st-${s}">${t("bk.status." + s)}</span
 const payPill = (b) => ["due", "paid", "transferred", "refunded"].includes(b.payment_status) && (b.payment_status !== "due" || b.status === "accepted")
   ? `<span class="st st-pay-${b.payment_status}">${icon(b.payment_status === "due" ? "clock" : b.payment_status === "refunded" ? "left" : "check")}${t("pay.st." + b.payment_status)}</span>` : "";
 const payDue = (b) => b.status === "accepted" && b.payment_status === "due";
+const todayStr = () => new Date().toLocaleDateString("en-CA");
+const checkDue = (b) => b.status === "accepted" && !b.pickup_done && b.start_day <= todayStr() && b.payment_status !== "due" && b.deposit_status !== "card_needed";
 const cardDue = (b) => b.status === "accepted" && b.payment_status !== "due" && ["card_needed", "failed"].includes(b.deposit_status);
 const DEP_PILL = { card_needed: ["clock", "dep.st.card_needed"], card_saved: ["lock", "dep.st.card_saved"], held: ["lock", "dep.st.held"], failed: ["close", "dep.st.failed"], released: ["check", "dep.st.released"], claimed: ["euro", "dep.st.claimed"] };
 const depPill = (b) => b.deposit_hold && DEP_PILL[b.deposit_status] && (b.status === "accepted" || b.status === "completed")
@@ -789,12 +791,13 @@ function bookingRow(b, role) {
   const acts = role === "owner" && b.status === "pending"
     ? `<button class="btn btn-ink btn-sm" data-act="accept" data-id="${b.id}">${t("bk.accept")}</button><button class="btn btn-ghost btn-sm" data-act="decline" data-id="${b.id}">${t("bk.decline")}</button>`
     : role === "renter" && payDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("pay.btn.short")}</a>`
-    : role === "renter" && cardDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("dep.btn.short")}</a>` : "";
+    : role === "renter" && cardDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("dep.btn.short")}</a>`
+    : role === "renter" && checkDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("camera")}${t("chk.todo")}</a>` : "";
   return `<li class="row-item">
     <a class="ri-img" href="#/reservation/${b.id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="" loading="lazy">` : icon("box")}</a>
     <div class="ri-body"><a href="#/reservation/${b.id}"><b>${esc(b.item_title)}</b></a>
       <span class="muted small">${other} · ${b.start_day === b.end_day ? dayFmt(b.start_day) : `${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}`} · ${b.total ? money(b.total + (role === "renter" ? b.fee : 0)) : t("card.free")}</span>
-      <span class="ri-tags">${statusPill(b.status)}${payPill(b)}${depPill(b)}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
+      <span class="ri-tags">${statusPill(b.status)}${payPill(b)}${depPill(b)}${role === "renter" && checkDue(b) ? `<span class="st st-lm">${icon("camera")}${t("chk.todo")}</span>` : ""}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
     </div>
     <div class="ri-acts">${acts}<a class="btn btn-ghost btn-sm" href="#/reservation/${b.id}">${t("bk.open")}</a></div></li>`;
 }
@@ -1108,6 +1111,92 @@ function depBlock(b, role, o) {
 }
 
 // ---------- Réservation ----------
+// ---------- État des lieux en photos ----------
+const checkPhotoUrl = (id, kind, f) => `/api/bookings/${id}/checks/${kind}/${f}`;
+function checkCard(id, c, o) {
+  const when = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(c.created_at));
+  return `<article class="chk chk-${c.ok ? "ok" : "issues"}">
+    <div class="chk-head"><h3>${icon("camera")}${t("chk." + c.kind + ".t")}</h3><span class="st ${c.ok ? "st-accepted" : "st-lm"}">${icon(c.ok ? "check" : "edit")}${t(c.ok ? "chk.st.ok" : "chk.st.issues")}</span></div>
+    <p class="small muted">${c.author_id === S.me.id ? t("chk.by_me", { d: when }) : t("chk.by", { n: esc(o.name.split(" ")[0]), d: when })}</p>
+    ${c.remarks ? `<blockquote class="chk-rem">${esc(c.remarks).replace(/\n/g, "<br>")}</blockquote>` : ""}
+    <div class="chk-photos">${c.photos.map((f) => `<a class="chk-ph" target="_blank" rel="noopener" data-src="${checkPhotoUrl(id, c.kind, f)}"><img alt="" data-src="${checkPhotoUrl(id, c.kind, f)}"></a>`).join("")}</div>
+  </article>`;
+}
+function checkForm(kind, open = true) {
+  const inner = `<p class="chk-lead">${t("chk." + kind + ".lead")}</p>
+    <form class="form chk-form" data-kind="${kind}" novalidate>
+      <fieldset><legend>${t("chk.photos")}</legend><p class="small muted">${t("chk.photos.help")}</p>
+        <div class="chk-grid"><label class="chk-add">${icon("camera")}<span>${t("chk.add")}</span><input type="file" accept="image/*" multiple hidden></label></div></fieldset>
+      <fieldset class="chk-state"><legend>${t("chk.state")}</legend>
+        <label class="chk-opt"><input type="radio" name="ok" value="1" checked><span>${icon("check")}${t("chk.ok")}</span></label>
+        <label class="chk-opt"><input type="radio" name="ok" value="0"><span>${icon("edit")}${t("chk.issues")}</span></label></fieldset>
+      ${field(t("chk.remarks"), `<textarea name="remarks" rows="3" maxlength="1000" placeholder="${t("chk.remarks.ph")}"></textarea>`)}
+      <p class="small muted">${t("chk.final")}</p>
+      <button class="btn btn-ink wide chk-send">${icon("check")}${t("chk.send")}</button>
+    </form>`;
+  return open
+    ? `<section class="panel panel-sun chk-panel" id="chk-${kind}"><div class="panel-head">${icon("camera")}<div><h2>${t("chk." + kind + ".t")}</h2></div></div>${inner}</section>`
+    : `<details class="panel chk-panel" id="chk-${kind}"><summary><span>${icon("camera")}<b>${t("chk." + kind + ".t")}</b></span>${icon("down")}</summary>${inner}</details>`;
+}
+function checksBlock(b, d, role, o, pickup, ret) {
+  const parts = [];
+  if (d.can_check.pickup) parts.push(checkForm("pickup"));
+  else if (role === "renter" && b.status === "accepted" && !pickup && b.start_day > d.today) parts.push(`<p class="chk-note">${icon("camera")}${t("chk.soon")}</p>`);
+  else if (role === "owner" && b.status === "accepted" && !pickup && b.start_day <= d.today) parts.push(`<p class="chk-note">${icon("clock")}${t("chk.wait", { n: esc(o.name.split(" ")[0]) })}</p>`);
+  if (d.checks.length) parts.push(`<section class="panel chk-list">${d.checks.map((c) => checkCard(b.id, c, o)).join("")}</section>`);
+  if (d.can_check.return) parts.push(checkForm("return", b.status === "completed"));
+  return parts.join("");
+}
+function wireChecks(id) {
+  // Photos privées : chargées avec la session, puis affichées.
+  $$("img[data-src]").forEach(async (img) => {
+    try {
+      const r = await fetch(img.dataset.src, { credentials: "same-origin" });
+      if (!r.ok) return;
+      const u = URL.createObjectURL(await r.blob());
+      img.src = u; img.closest("a").href = u;
+    } catch { /* photo indisponible */ }
+  });
+  $$(".chk-form").forEach((form) => {
+    const kind = form.dataset.kind, grid = $(".chk-grid", form), input = $("input[type=file]", form), add = $(".chk-add", form);
+    const photos = [];
+    const paint = () => {
+      $$(".chk-thumb", grid).forEach((x) => x.remove());
+      photos.forEach((p, i) => add.insertAdjacentHTML("beforebegin", p.busy
+        ? `<div class="chk-thumb busy" aria-label="${t("chk.uploading")}"><span class="spin"></span></div>`
+        : `<div class="chk-thumb"><img src="${p.url}" alt=""><button type="button" class="chk-x" data-i="${i}" aria-label="${t("chk.remove")}">${icon("close")}</button></div>`));
+      add.hidden = photos.length >= 6;
+      $$(".chk-x", grid).forEach((x) => x.onclick = () => { photos.splice(Number(x.dataset.i), 1); paint(); });
+    };
+    input.onchange = async () => {
+      const files = [...input.files].slice(0, 6 - photos.length);
+      input.value = "";
+      for (const file of files) {
+        const p = { busy: true }; photos.push(p); paint();
+        try {
+          const blob = await shrink(file, 1600);
+          const r = await api(`/api/bookings/${id}/checks/${kind}/photo`, { method: "POST", blob });
+          Object.assign(p, { busy: false, file: r.photo, url: URL.createObjectURL(blob) });
+        } catch (e) { photos.splice(photos.indexOf(p), 1); toast(errText(e), "err"); }
+        paint();
+      }
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const ok = form.ok.value === "1", remarks = form.remarks.value.trim();
+      if (!photos.some((p) => p.file)) { toast(t("err.check_photo_needed"), "err"); return; }
+      if (photos.some((p) => p.busy)) { toast(t("chk.uploading")); return; }
+      if (!ok && remarks.length < 5) { toast(t("chk.remarks.need"), "err"); form.remarks.focus(); return; }
+      const btn = $(".chk-send", form); btn.disabled = true;
+      try {
+        await api(`/api/bookings/${id}/checks/${kind}`, { method: "POST", json: { ok, remarks, photos: photos.map((p) => p.file) } });
+        toast(t(kind === "pickup" ? "chk.done" : "chk.done_return")); pageBooking(id);
+      } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
+    };
+    $$("input[name=ok]", form).forEach((r) => r.onchange = () => { form.classList.toggle("chk-bad", form.ok.value === "0"); if (form.ok.value === "0") form.remarks.focus(); });
+  });
+}
+
 async function pageBooking(id, q) {
   if (!S.me) { location.hash = "#/connexion?next=/reservation/" + id; return; }
   app.innerHTML = `<div class="wrap page">${loading()}</div>`;
@@ -1122,8 +1211,10 @@ async function pageBooking(id, q) {
     complete: b.status === "accepted" && b.start_day <= d.today && b.payment_status !== "due" && b.deposit_status !== "card_needed",
     review: b.status === "completed" && !d.my_review,
   };
-  const steps = ["pending", "accepted", "completed"];
-  const stepIdx = steps.indexOf(b.status);
+  const pickup = d.checks.find((c) => c.kind === "pickup"), ret = d.checks.find((c) => c.kind === "return");
+  if (role === "renter" && !pickup) can.complete = false;
+  const steps = ["pending", "accepted", "picked", "completed"];
+  const stepIdx = b.status === "completed" ? 3 : b.status === "accepted" ? (pickup ? 2 : 1) : b.status === "pending" ? 0 : -1;
   app.innerHTML = `<div class="wrap page bk-page">
     <a class="back" href="#/espace?tab=${role === "owner" ? "requests" : "rentals"}">${icon("left")}${t(role === "owner" ? "dash.tab.requests" : "dash.tab.rentals")}</a>
     <div class="bk-head">
@@ -1132,9 +1223,10 @@ async function pageBooking(id, q) {
         <p class="muted">${role === "owner" ? t("bk.with_renter", { n: esc(o.name) }) : t("bk.with_owner", { n: esc(o.name) })} · ${esc(b.item_city)}</p>
         <p class="ri-tags">${statusPill(b.status)}${payPill(b)}${depPill(b)}${b.last_minute ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}</p></div>
     </div>
-    ${stepIdx >= 0 ? `<ol class="track">${steps.map((s, i) => `<li class="${i <= stepIdx ? "ok" : ""}">${i < stepIdx || s === "completed" && stepIdx === 2 ? icon("check") : `<span>${i + 1}</span>`}<em>${t("bk.step." + s)}</em></li>`).join("")}</ol>` : ""}
+    ${stepIdx >= 0 ? `<ol class="track">${steps.map((s, i) => `<li class="${i <= stepIdx ? "ok" : ""}">${i < stepIdx || s === "completed" && stepIdx === 3 ? icon("check") : `<span>${i + 1}</span>`}<em>${t("bk.step." + s)}</em></li>`).join("")}</ol>` : ""}
     <div class="bk-layout">
       <div>
+        ${checksBlock(b, d, role, o, pickup, ret)}
         <section class="panel chat"><h2>${t("bk.messages")}</h2>
           <div class="thread" id="thread">${d.messages.length ? d.messages.map((m) => `<div class="msg ${m.sender_id === S.me.id ? "me" : ""}"><p>${esc(m.body).replace(/\n/g, "<br>")}</p><small>${m.sender_id === S.me.id ? t("bk.you") : esc(o.name.split(" ")[0])} · ${new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(m.created_at))}</small></div>`).join("") : `<p class="muted center">${t("bk.msg.none")}</p>`}</div>
           <form id="mf" class="msg-form"><textarea name="body" rows="1" maxlength="1500" placeholder="${t("bk.msg.ph")}" required aria-label="${t("bk.msg.ph")}"></textarea><button class="btn btn-ink" aria-label="${t("bk.msg.send")}">${icon("arrow")}</button></form>
@@ -1174,6 +1266,7 @@ async function pageBooking(id, q) {
           <div class="row-btns col">
             ${can.accept ? `<button class="btn btn-ink" data-act="accept">${t("bk.accept")}</button><button class="btn btn-ghost" data-act="decline">${t("bk.decline")}</button>` : ""}
             ${can.complete ? `<button class="btn btn-ink" data-act="complete">${t("bk.complete")}</button>` : ""}
+            ${role === "renter" && b.status === "accepted" && !pickup && d.can_check.pickup ? `<p class="small pay-note">${icon("camera")}${t("chk.before_return")}</p>` : ""}
             ${can.cancel ? `<button class="btn btn-danger" data-act="cancel">${t("bk.cancel")}</button>` : ""}
           </div></section>
         <section class="panel"><h2>${t("bk.contact")}</h2>
@@ -1182,6 +1275,7 @@ async function pageBooking(id, q) {
       </aside>
     </div></div>`;
   const thread = $("#thread"); thread.scrollTop = thread.scrollHeight;
+  wireChecks(id);
   const pn = $("#paynow"); if (pn) pn.onclick = () => goPay(id, pn);
   const pw = $("#paywal");
   if (pw) pw.onclick = async () => {

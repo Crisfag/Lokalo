@@ -3,6 +3,10 @@ import { uid, nowIso } from "./util.js";
 
 const T = {
   fr: {
+    check_pickup: ["État des lieux au retrait : « {item} »", "{actor} a pris « {item} » en photo au retrait et confirme qu'il est en parfait état de fonctionnement."],
+    check_pickup_issues: ["État des lieux au retrait : « {item} »", "{actor} a pris « {item} » en photo au retrait et a noté des remarques sur son état. Jette un œil dans la réservation."],
+    check_return: ["État des lieux au retour : « {item} »", "{actor} a pris « {item} » en photo au retour : tout est en ordre."],
+    check_return_issues: ["État des lieux au retour : « {item} »", "{actor} a pris « {item} » en photo au retour et a noté des remarques. Jette un œil dans la réservation."],
     deposit_failed: ["Caution non bloquée : « {item} »", "Ta carte a refusé le blocage de la caution pour « {item} ». Enregistre une autre carte depuis la réservation."],
     deposit_failed_owner: ["Caution non bloquée : « {item} »", "La caution de « {item} » n'a pas pu être bloquée sur la carte de la personne qui loue. Elle peut enregistrer une autre carte ; sinon, demande la caution en main propre."],
     deposit_released: ["Caution libérée : « {item} »", "La caution de « {item} » est libérée : le montant n'est plus bloqué sur ta carte."],
@@ -18,6 +22,10 @@ const T = {
     open: "Ouvrir sur Lokalo", footer: "Tu reçois cet e-mail car tu as un compte Lokalo. Tu peux couper ces e-mails dans ton profil.",
   },
   nl: {
+    check_pickup: ["Staat bij ophalen: « {item} »", "{actor} heeft « {item} » bij het ophalen gefotografeerd en bevestigt dat het perfect werkt."],
+    check_pickup_issues: ["Staat bij ophalen: « {item} »", "{actor} heeft « {item} » bij het ophalen gefotografeerd en opmerkingen genoteerd over de staat. Bekijk de reservatie."],
+    check_return: ["Staat bij terugbrengen: « {item} »", "{actor} heeft « {item} » bij het terugbrengen gefotografeerd: alles is in orde."],
+    check_return_issues: ["Staat bij terugbrengen: « {item} »", "{actor} heeft « {item} » bij het terugbrengen gefotografeerd en opmerkingen genoteerd. Bekijk de reservatie."],
     deposit_failed: ["Waarborg niet geblokkeerd: « {item} »", "Je kaart weigerde de blokkering van de waarborg voor « {item} ». Registreer een andere kaart vanuit de reservatie."],
     deposit_failed_owner: ["Waarborg niet geblokkeerd: « {item} »", "De waarborg voor « {item} » kon niet op de kaart van de huurder geblokkeerd worden. De huurder kan een andere kaart registreren; anders vraag je de waarborg bij het ophalen."],
     deposit_released: ["Waarborg vrijgegeven: « {item} »", "De waarborg voor « {item} » is vrijgegeven: het bedrag is niet langer geblokkeerd op je kaart."],
@@ -33,6 +41,10 @@ const T = {
     open: "Openen op Lokalo", footer: "Je krijgt deze e-mail omdat je een Lokalo-account hebt. Je kan deze e-mails uitzetten in je profiel.",
   },
   en: {
+    check_pickup: ["Pickup check: “{item}”", "{actor} photographed “{item}” at pickup and confirms it's in perfect working order."],
+    check_pickup_issues: ["Pickup check: “{item}”", "{actor} photographed “{item}” at pickup and noted remarks about its condition. Have a look in the booking."],
+    check_return: ["Return check: “{item}”", "{actor} photographed “{item}” at return: all good."],
+    check_return_issues: ["Return check: “{item}”", "{actor} photographed “{item}” at return and noted remarks. Have a look in the booking."],
     deposit_failed: ["Deposit not held: “{item}”", "Your card declined the deposit hold for “{item}”. Save another card from the booking."],
     deposit_failed_owner: ["Deposit not held: “{item}”", "The deposit for “{item}” couldn't be held on the renter's card. They can save another card; otherwise ask for the deposit in person."],
     deposit_released: ["Deposit released: “{item}”", "The deposit for “{item}” is released: the amount is no longer held on your card."],

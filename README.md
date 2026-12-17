@@ -47,6 +47,16 @@ Le propriétaire reçoit le prix qu'il fixe. Les frais (`FEE_PERCENT`, 7 %) s'aj
 total payé par la personne qui loue, **seulement quand le paiement se fait en ligne**.
 Un objet payé en main propre ne coûte rien : Lokalo ne pourrait pas encaisser ces frais.
 
+## État des lieux en photos
+
+Comme pour une trottinette partagée :
+- le jour du retrait, la personne qui loue prend l'objet en photo (1 à 6), confirme qu'il est
+  en parfait état de fonctionnement ou note les défauts déjà présents (« griffure côté droit ») ;
+- elle ne peut confirmer le retour qu'après cet état des lieux ; le propriétaire est prévenu ;
+- au retour, le propriétaire peut faire son propre état des lieux pour comparer (utile pour la caution) ;
+- un état des lieux validé ne se modifie plus. Les photos sont privées (R2, `checks/…`) et servies
+  uniquement aux deux personnes de la réservation.
+
 ## Paiement en ligne (Stripe, Bancontact et carte)
 
 Fonctionnement :
@@ -139,7 +149,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 140 vérifications (inscription aux virements, paiement
+Le test complet passe alors à 162 vérifications (inscription aux virements, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)

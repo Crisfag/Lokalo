@@ -18,6 +18,12 @@ function client() {
   };
 }
 const stamp = Date.now().toString(36);
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+// État des lieux au retrait, en une photo, tout est en ordre.
+const pickupCheck = async (c, id) => {
+  const ph = await c(`/api/bookings/${id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" });
+  return c(`/api/bookings/${id}/checks/pickup`, { method: "POST", json: { ok: true, remarks: "", photos: [ph.data.photo] } });
+};
 const anne = client(), bert = client();
 const T = tz(), TM = add(T, 1);
 
@@ -89,8 +95,39 @@ check((await anne(`/api/bookings/${b1.data.id}/review`, { method: "POST", json: 
 const b3 = await carl("/api/bookings", { method: "POST", json: { item_id: ids[0], start_day: T, end_day: T, message: "Urgent, haie à finir ce soir" } });
 check(b3.data.status === "pending", "demande pour aujourd'hui (dernière minute)");
 check((await carl(`/api/bookings/${b3.data.id}`)).data.booking.last_minute === 1, "marquée dernière minute");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" })).status === 400, "pas d'état des lieux avant confirmation");
 await anne(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { action: "accept" } });
+
+// État des lieux en photos au retrait (locataire) et au retour (propriétaire).
+check((await anne(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" })).status === 400, "état des lieux au retrait : seulement la personne qui loue");
+check((await carl(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.error === "check_needed", "pas de retour confirmé sans état des lieux au retrait");
+check((await carl(`/api/bookings/${b3.data.id}`)).data.can_check.pickup === true, "état des lieux proposé le jour du retrait");
+const ph1 = await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" });
+const ph2 = await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" });
+check(ph1.status === 201 && /^[a-z0-9]+\.png$/.test(ph1.data.photo) && ph2.status === 201, "photos envoyées");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: Buffer.from("pas une image"), type: "text/plain" })).data.error === "bad_image", "fichier qui n'est pas une image refusé");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: true, photos: [] } })).data.error === "check_photo_needed", "au moins une photo");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: false, remarks: "", photos: [ph1.data.photo] } })).data.error === "check_remarks_needed", "défauts : remarque obligatoire");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: true, photos: ["inconnue.png"] } })).data.error === "bad_image", "photo inconnue refusée");
+const ck = await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: false, remarks: "Griffure sur le côté droit, coin avant abîmé.", photos: [ph1.data.photo] } });
+check(ck.status === 201, "état des lieux au retrait validé, avec remarques");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: true, photos: [ph1.data.photo] } })).data.error === "check_done", "état des lieux non modifiable");
+const av3 = (await anne(`/api/bookings/${b3.data.id}`)).data;
+check(av3.checks.length === 1 && av3.checks[0].kind === "pickup" && av3.checks[0].ok === false && av3.checks[0].remarks.startsWith("Griffure") && av3.checks[0].photos.join() === ph1.data.photo, "Anne voit l'état des lieux, ses remarques et la photo");
+const phr = await fetch(BASE + `/api/bookings/${b3.data.id}/checks/pickup/${ph1.data.photo}`, { headers: { cookie: "" } });
+check(phr.status === 401, "photo privée : refusée sans session");
+check((await anne(`/api/bookings/${b3.data.id}/checks/pickup/${ph1.data.photo}`)).status === 200, "photo visible par la propriétaire");
+check((await bert(`/api/bookings/${b3.data.id}/checks/pickup/${ph1.data.photo}`)).status === 404, "photo invisible pour les autres membres");
+check((await anne(`/api/bookings/${b3.data.id}/checks/pickup/${ph2.data.photo}`)).status === 404, "photo retirée avant validation supprimée");
+check((await fetch(BASE + `/photos/checks/${b3.data.id}/pickup/${ph1.data.photo}`)).status === 404, "pas d'accès public aux photos d'état des lieux");
+check((await anne("/api/notifications")).data.notifications.some((n) => n.kind === "check_pickup_issues"), "Anne prévenue des remarques");
+check((await carl("/api/bookings?role=renter")).data.bookings.find((x) => x.id === b3.data.id).pickup_done === 1, "liste : état des lieux fait");
 check((await carl(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
+check(av3.can_check.return === true && (await carl(`/api/bookings/${b3.data.id}`)).data.can_check.return === false, "état des lieux au retour : la propriétaire seulement");
+const rph = await anne(`/api/bookings/${b3.data.id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" });
+check((await anne(`/api/bookings/${b3.data.id}/checks/return`, { method: "POST", json: { ok: true, photos: [rph.data.photo] } })).status === 201, "état des lieux au retour validé");
+const cv3 = (await carl(`/api/bookings/${b3.data.id}`)).data;
+check(cv3.checks.length === 2 && cv3.checks[1].kind === "return" && cv3.checks[1].ok === true, "Carl voit l'état au retour");
 check((await carl(`/api/bookings/${b3.data.id}/review`, { method: "POST", json: { rating: 5, comment: "Anne est adorable, matériel nickel." } })).status === 201, "avis du locataire");
 check((await anne(`/api/bookings/${b3.data.id}/review`, { method: "POST", json: { rating: 4, comment: "Rendu propre." } })).status === 201, "avis du propriétaire");
 check((await carl(`/api/bookings/${b3.data.id}/review`, { method: "POST", json: { rating: 1 } })).data.error === "already_reviewed", "un seul avis");
@@ -103,7 +140,6 @@ check(mine.find((i) => i.id === ids[3]).suggest_promo === true, "suggestion de p
 check(mine.find((i) => i.id === ids[5]).suggest_promo === false, "pas de suggestion si promo auto déjà active");
 
 // Photo
-const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const up = await anne(`/api/items/${ids[0]}/photos`, { method: "POST", raw: png, type: "image/png" });
 check(up.status === 201 && up.data.photos.length === 1, "photo envoyée");
 check((await fetch(BASE + "/photos/" + up.data.photos[0])).status === 200, "photo servie");
@@ -182,6 +218,7 @@ else {
   check(v2.booking.payment_status === "paid" && v2.other.phone === "0499 11 22 33", "payé : coordonnées visibles");
   check((await dina("/api/notifications")).data.notifications.some((x) => x.kind === "paid"), "Dina prévenue du paiement");
   check((await eric(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} })).status === 400, "pas de double paiement");
+  await pickupCheck(eric, k1.data.id);
   check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
   await new Promise((r) => setTimeout(r, 400));
   const tr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === k1.data.id);
@@ -225,6 +262,7 @@ else {
   const v3 = (await eric(`/api/bookings/${c1.data.id}`)).data;
   check(v3.booking.deposit_status === "held" && v3.other.phone === "0499 11 22 33" && v3.booking.deposit_pm === undefined, "caution bloquée, coordonnées visibles, identifiants Stripe non exposés");
   check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).data.error === "deposit_not_held", "pas de décision avant le retour");
+  await pickupCheck(eric, c1.data.id);
   await eric(`/api/bookings/${c1.data.id}/action`, { method: "POST", json: { action: "complete" } });
   check((await dina(`/api/bookings/${c1.data.id}`)).data.booking.deposit_release_at > new Date().toISOString(), "retour : 48 h pour décider");
   check((await eric(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).status === 404, "seul le propriétaire décide");
@@ -307,6 +345,7 @@ else {
   // Nouvelle location payée avec la cagnotte, rendue : Éric reçoit ses 5 € depuis ce prélèvement.
   const wb3 = await dina("/api/bookings", { method: "POST", json: { item_id: ei, start_day: T, end_day: T } });
   await dina(`/api/bookings/${wb3.data.id}/pay-wallet`, { method: "POST", json: {} });
+  await pickupCheck(dina, wb3.data.id);
   await dina(`/api/bookings/${wb3.data.id}/action`, { method: "POST", json: { action: "complete" } });
   await new Promise((r) => setTimeout(r, 400));
   const etr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === wb3.data.id && !c.params["metadata[kind]"]);

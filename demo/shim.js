@@ -110,6 +110,8 @@ const R2 = {
     photos.set(key, o); idb.set("r2:" + key, o); return {};
   },
   async get(key) { const o = photos.get(key); return o ? { body: o.bytes, httpMetadata: { contentType: o.type }, httpEtag: '"demo"' } : null; },
+  async head(key) { const o = photos.get(key); return o ? { key, size: o.bytes.byteLength, httpMetadata: { contentType: o.type } } : null; },
+  async list({ prefix = "", limit = 1000 } = {}) { return { objects: [...photos.keys()].filter((k) => k.startsWith(prefix)).slice(0, limit).map((key) => ({ key })), truncated: false }; },
   async delete(key) { photos.delete(key); const u = blobUrls.get(key); if (u) URL.revokeObjectURL(u); blobUrls.delete(key); idb.del("r2:" + key); },
 };
 window.__demoPhoto = (key) => {
@@ -370,7 +372,7 @@ async function seed() {
   const k1 = await book("eric", "tonnelle", 9, 10, "Bonjour Anne, c'est pour l'anniversaire de ma fille samedi.");
   await msg("anne", k1, "Avec plaisir Éric ! Je peux te montrer le montage sur place.");
   const k2 = await book("eric", "canon", 6, 7, "Bonjour, je voudrais l'essayer pour un mariage. Il est facile à prendre en main ?");
-  const k3 = await book("eric", "perfo", 1, 1, "Pour percer dans du béton demain matin.");
+  const k3 = await book("eric", "perfo", 0, 1, "Pour percer dans du béton, je passe ce matin.");
   await payFor("eric", k3); await cardFor("eric", k3);
   await msg("dina", k3, "C'est noté ! Je suis là à partir de 8 h, rue Saint-Gilles.");
   // Anne (propriétaire) : une demande à traiter, une location à venir payée.

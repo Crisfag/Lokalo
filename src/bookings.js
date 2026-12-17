@@ -4,6 +4,7 @@ import { ownerOnline, onlinePercent, paymentDeadline, refundBooking, processTran
 import { notify } from "./notify.js";
 import { cancelDeposit, startClaimWindow, processDeposits } from "./deposit.js";
 import { requireUser } from "./auth.js";
+import { reportsOf, allowed as checkAllowed } from "./checks.js";
 import { isAvailable, promosOf } from "./items.js";
 
 // Les locations terminées passent en « completed », les demandes jamais traitées en « expired ».
@@ -85,7 +86,8 @@ async function createOne(env, user, b) {
 
 const LIST = `SELECT b.*, i.title AS item_title, i.photos AS item_photos, i.city AS item_city,
   o.name AS owner_name, r.name AS renter_name, o.avatar AS owner_avatar, r.avatar AS renter_avatar,
-  (SELECT COUNT(*) FROM messages m WHERE m.booking_id = b.id AND m.sender_id != ?1 AND m.read_at IS NULL) AS unread
+  (SELECT COUNT(*) FROM messages m WHERE m.booking_id = b.id AND m.sender_id != ?1 AND m.read_at IS NULL) AS unread,
+  (SELECT COUNT(*) FROM condition_reports c WHERE c.booking_id = b.id AND c.kind = 'pickup') AS pickup_done
   FROM bookings b JOIN items i ON i.id = b.item_id JOIN users o ON o.id = b.owner_id JOIN users r ON r.id = b.renter_id`;
 
 function shape(b) {
@@ -118,17 +120,19 @@ export async function get(request, env, id) {
   const otherId = role === "owner" ? b.renter_id : b.owner_id;
   // Coordonnées : une fois la réservation acceptée et, si elle se paie en ligne, payée.
   const confirmed = ["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed";
-  const [other, messages, myReview, theirReview] = await Promise.all([
+  const [other, messages, myReview, theirReview, checks] = await Promise.all([
     env.DB.prepare("SELECT id, name, city, phone, email, avatar FROM users WHERE id = ?").bind(otherId).first(),
     env.DB.prepare("SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? ORDER BY created_at").bind(id).all(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, user.id).first(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, otherId).first(),
+    reportsOf(env, id),
   ]);
   await env.DB.prepare("UPDATE messages SET read_at = ? WHERE booking_id = ? AND sender_id != ? AND read_at IS NULL").bind(nowIso(), id, user.id).run();
   return json({
     booking: shape(b), role, today: today(),
     other: { id: other.id, name: other.name, city: other.city, avatar: other.avatar, phone: confirmed ? other.phone : null, email: confirmed ? other.email : null },
     messages: messages.results, my_review: myReview, their_review: theirReview,
+    checks, can_check: { pickup: checkAllowed("pickup", role, b) && !checks.some((c) => c.kind === "pickup"), return: checkAllowed("return", role, b) && !checks.some((c) => c.kind === "return") },
   });
 }
 
@@ -166,6 +170,8 @@ export async function action(request, env, id) {
     if (b.status !== "accepted" || b.start_day > today()) fail(400, "not_allowed");
     if (b.payment_status === "due") fail(400, "not_paid");
     if (b.deposit_status === "card_needed") fail(400, "deposit_card_needed");
+    // La personne qui loue confirme le retour seulement après l'état des lieux du retrait.
+    if (role === "renter" && !(await env.DB.prepare("SELECT 1 FROM condition_reports WHERE booking_id = ? AND kind = 'pickup'").bind(id).first())) fail(400, "check_needed");
     await set("completed");
     await startClaimWindow(env, id);
     if (stripeOn(env) && env.ctx) env.ctx.waitUntil(processTransfers(env).catch((e) => console.error(e)));
