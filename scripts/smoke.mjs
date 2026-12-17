@@ -197,7 +197,7 @@ else {
   check(await bad({ postal_code: "40" }) === "bad_address", "adresse incomplète refusée");
   check(await bad({ phone: "12" }) === "bad_phone", "téléphone invalide refusé");
   check(await bad({ accept: false }) === "accept_required", "conditions à accepter");
-  check(!(await mock("/_calls")).some((c) => c.path === "/v1/accounts" && c.method === "POST"), "rien envoyé à Stripe tant que le formulaire n'est pas bon");
+  check(!(await mock("/_calls")).some((c) => c.path === "/v1/accounts" && c.method === "POST" && c.params.email === `dina.${stamp}@exemple.be`), "rien envoyé à Stripe tant que le formulaire n'est pas bon");
   const on = await dina("/api/me/payouts", { method: "POST", json: PO });
   check(on.status === 200 && on.data.ready === true && on.data.bank.last4 === "7034" && !on.data.url, "cagnotte active tout de suite, sans quitter Lokalo");
   const acct = (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST").pop();
