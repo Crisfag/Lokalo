@@ -157,7 +157,12 @@ npm run db:remote
 ```
 npm run deploy
 ```
-Le site est alors en ligne sur `https://lokalo.<ton-compte>.workers.dev`. Pour un nom de
+Le site est alors en ligne sur `https://lokalo.<ton-compte>.workers.dev`.
+Il est en ligne sur https://lokalo.littledreamphotos-be.workers.dev (base D1 et photos R2 en Europe de l'Ouest).
+
+Si l'envoi des fichiers du site échoue (« Asset upload failed … 401 », par exemple derrière un relais
+qui réécrit l'en-tête Authorization), `npm run deploy:embed` intègre les fichiers de `public/` dans
+le Worker et déploie sans envoi séparé. Pour un nom de
 domaine à toi, ajoute-le dans Cloudflare → Workers → lokalo → Domaines.
 
 Après une mise à jour qui ajoute une migration (dossier `migrations/`), relancer

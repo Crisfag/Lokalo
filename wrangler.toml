@@ -18,7 +18,7 @@ FEE_PERCENT = "7"
 #   npx wrangler secret put STRIPE_WEBHOOK_SECRET
 # Sans STRIPE_SECRET_KEY, le site reste en paiement de la main à la main.
 # Adresse publique du site (liens dans les e-mails).
-PUBLIC_ORIGIN = ""
+PUBLIC_ORIGIN = "https://lokalo.littledreamphotos-be.workers.dev"
 # E-mails (Resend) : EMAIL_FROM ici, la clé en secret :
 #   npx wrangler secret put RESEND_API_KEY
 EMAIL_FROM = ""
@@ -30,8 +30,8 @@ crons = ["17 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "lokalo"
-# Remplacer par l'identifiant affiché par « npx wrangler d1 create lokalo ».
-database_id = "00000000-0000-0000-0000-000000000000"
+# Base créée en Europe de l'Ouest (npx wrangler d1 create lokalo --location=weur).
+database_id = "9a268037-bfa6-44f0-b38c-a04f2802e9da"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
