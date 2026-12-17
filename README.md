@@ -157,7 +157,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 189 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
+Le test complet passe alors à 191 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)

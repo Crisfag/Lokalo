@@ -118,10 +118,11 @@ export async function get(request, env, id) {
   const { user, role } = await participant(request, env, id);
   const b = await env.DB.prepare(`${LIST} WHERE b.id = ?2`).bind(user.id, id).first();
   const otherId = role === "owner" ? b.renter_id : b.owner_id;
-  // Coordonnées : une fois la réservation acceptée et, si elle se paie en ligne, payée.
+  // Téléphone (seulement si le membre l'a mis dans son profil) : une fois la réservation acceptée et, si elle se paie en ligne, payée.
+  // L'adresse e-mail n'est jamais montrée à l'autre membre : on passe par la messagerie de Lokalo.
   const confirmed = ["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed";
   const [other, messages, myReview, theirReview, checks] = await Promise.all([
-    env.DB.prepare("SELECT id, name, city, phone, email, avatar FROM users WHERE id = ?").bind(otherId).first(),
+    env.DB.prepare("SELECT id, name, city, phone, avatar FROM users WHERE id = ?").bind(otherId).first(),
     env.DB.prepare("SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? ORDER BY created_at").bind(id).all(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, user.id).first(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, otherId).first(),
@@ -130,7 +131,7 @@ export async function get(request, env, id) {
   await env.DB.prepare("UPDATE messages SET read_at = ? WHERE booking_id = ? AND sender_id != ? AND read_at IS NULL").bind(nowIso(), id, user.id).run();
   return json({
     booking: shape(b), role, today: today(),
-    other: { id: other.id, name: other.name, city: other.city, avatar: other.avatar, phone: confirmed ? other.phone : null, email: confirmed ? other.email : null },
+    other: { id: other.id, name: other.name, city: other.city, avatar: other.avatar, phone: confirmed ? other.phone || null : null },
     messages: messages.results, my_review: myReview, their_review: theirReview,
     checks, can_check: { pickup: checkAllowed("pickup", role, b) && !checks.some((c) => c.kind === "pickup"), return: checkAllowed("return", role, b) && !checks.some((c) => c.kind === "return") },
   });

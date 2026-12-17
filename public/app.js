@@ -1096,6 +1096,7 @@ async function pageEdit(id, q = new URLSearchParams()) {
           ${field(t("edit.f.deposit"), `<div class="input-suffix"><input name="deposit" type="number" min="0" max="5000" step="any" value="${it.deposit / 100}" inputmode="decimal"><span>€</span></div>`)}
           ${field(t("edit.f.min"), `<input name="min_days" type="number" min="1" max="30" value="${it.min_days}" inputmode="numeric">`)}
         </div>
+        ${po.enabled && !po.ready ? `<p class="notice notice-info po-nudge">${icon("euro")}<span>${t("edit.po_nudge")} <a href="#/espace?tab=earnings">${t("hand.owner.link")}</a></span></p>` : ""}
         ${po.enabled ? `<label class="toggle ${po.ready ? "" : "toggle-off"}"><input type="checkbox" name="deposit_hold" ${it.deposit_hold ? "checked" : ""} ${po.ready ? "" : "disabled"}><span class="toggle-ui" aria-hidden="true"></span><span><b>${t("edit.f.dephold")}</b><small>${t("edit.f.dephold.help")}${po.ready ? "" : ` <a href="#/espace?tab=earnings">${t("edit.f.dephold.need")}</a>`}</small></span></label>` : ""}
         <div class="row2">
           ${field(t("edit.f.d3"), `<select name="discount_3d">${[0, 5, 10, 15, 20, 25].map((p) => `<option value="${p}" ${it.discount_3d === p ? "selected" : ""}>${p ? "−" + p + " %" : t("edit.none")}</option>`).join("")}</select>`)}
@@ -1298,6 +1299,14 @@ async function pageEdit(id, q = new URLSearchParams()) {
   go(tab);
 }
 
+// ---------- Paiement en main propre ----------
+function handPay(b, role) {
+  if (b.pay_online || !b.total || !["pending", "accepted", "completed"].includes(b.status)) return "";
+  const amt = money(b.total);
+  if (role === "renter") return `<div class="hand-pay">${icon("euro")}<p><b>${t(b.status === "completed" ? "hand.renter.done" : "hand.renter.t", { a: amt })}</b><small>${t("hand.renter.d")}</small></p></div>`;
+  return `<div class="hand-pay">${icon("euro")}<p><b>${t(b.status === "completed" ? "hand.owner.done" : "hand.owner.t", { a: amt })}</b>${S.me && !S.me.payouts_ready ? `<small>${t("hand.owner.d")} <a href="#/espace?tab=earnings">${t("hand.owner.link")}</a></small>` : ""}</p></div>`;
+}
+
 // ---------- Caution bloquée par carte ----------
 function depBlock(b, role, o) {
   if (!b.deposit_hold || !["accepted", "completed"].includes(b.status)) return "";
@@ -1481,6 +1490,7 @@ async function pageBooking(id, q) {
             ${w && w.ready && !walOk && w.available > 0 ? `<p class="small muted wal-short">${icon("piggy")}${t("wal.pay.short", { a: money(b.total + b.fee - w.available) })}</p>` : ""}
             <p class="small muted center">${t("pay.secure")}</p></div>` : ""}
           ${role === "renter" && b.paid_with === "wallet" ? `<p class="small pay-note">${icon("piggy")}${t(b.payment_status === "refunded" ? "wal.refunded" : "wal.paid_with")}</p>` : ""}
+          ${handPay(b, role)}
           ${depBlock(b, role, o)}
           ${payDue(b) && role === "owner" ? `<p class="small pay-note">${icon("clock")}${t("pay.wait_owner")}</p>` : ""}
           ${role === "owner" && b.payment_status === "paid" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_paid")}</p>` : ""}
@@ -1493,13 +1503,15 @@ async function pageBooking(id, q) {
             ${can.cancel ? `<button class="btn btn-danger" data-act="cancel">${t("bk.cancel")}</button>` : ""}
           </div></section>
         <section class="panel"><h2>${t("bk.contact")}</h2>
-          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone || o.email ? `${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ""}${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}` : `<small class="muted">${t(b.payment_status === "due" ? "bk.contact.after_pay" : b.deposit_status === "card_needed" ? "bk.contact.after_card" : "bk.contact.hidden")}</small>`}</div></div>
+          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : `<small class="muted">${t(["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed" ? "bk.contact.no_phone" : b.payment_status === "due" ? "bk.contact.after_pay" : b.deposit_status === "card_needed" ? "bk.contact.after_card" : "bk.contact.hidden")}</small>`}</div></div>
+          <button type="button" class="btn btn-ghost btn-sm wide" id="tomsg">${icon("chat")}${t("bk.contact.write", { n: esc(o.name.split(" ")[0]) })}</button>
           <p class="small muted tip">${icon("shield")}${t("footer.safety")}</p></section>
       </aside>
     </div></div>`;
   const thread = $("#thread"); thread.scrollTop = thread.scrollHeight;
   wireChecks(id);
   const pn = $("#paynow"); if (pn) pn.onclick = () => goPay(id, pn);
+  const tm = $("#tomsg"); if (tm) tm.onclick = () => { const ta = $("#mf textarea"); ta.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => ta.focus({ preventScroll: true }), 300); };
   const pw = $("#paywal");
   if (pw) pw.onclick = async () => {
     if (!confirm(t("wal.pay.confirm", { a: money(b.total + b.fee) }))) return;

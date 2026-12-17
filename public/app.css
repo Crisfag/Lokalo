@@ -667,6 +667,14 @@ input::placeholder, textarea::placeholder { color: #9A9A9A; }
 .field.bad input, .field.bad select, .field.bad textarea { border-color: var(--red-ink); box-shadow: 0 0 0 3px var(--red-soft); }
 .field.bad .cat-pick { outline: 2px solid var(--red-ink); outline-offset: 6px; border-radius: 14px; }
 .field.bad .field-l { color: var(--red-ink); }
+.hand-pay { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0 4px; padding: 12px 14px; border-radius: 14px; background: var(--sun-soft); }
+.hand-pay > .ic { width: 22px; height: 22px; flex: none; margin-top: 1px; }
+.hand-pay p { margin: 0; display: grid; gap: 4px; }
+.hand-pay small { color: var(--ink-2); font-size: .85rem; line-height: 1.4; }
+.hand-pay a { font-weight: 700; }
+.po-nudge { display: flex; gap: 10px; align-items: flex-start; }
+.po-nudge > .ic { flex: none; width: 20px; height: 20px; margin-top: 2px; }
+#tomsg { margin-top: 12px; }
 .edit-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 18px; padding: 2px 16px 6px; scrollbar-width: none; }
 .edit-tabs::-webkit-scrollbar { display: none; }
 .edit-tabs button { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--line-2); background: var(--bg); font: inherit; font-weight: 650; font-size: .92rem; color: var(--ink); cursor: pointer; }

@@ -76,6 +76,8 @@ check((await bert(`/api/bookings/${b1.data.id}/action`, { method: "POST", json: 
 check((await anne(`/api/bookings/${b1.data.id}/action`, { method: "POST", json: { action: "accept" } })).data.status === "accepted", "Anne accepte");
 const view2 = (await bert(`/api/bookings/${b1.data.id}`)).data;
 check(view2.other.phone === "0470 12 34 56", "coordonnées visibles après confirmation");
+check(!("email" in view2.other), "l'e-mail n'est jamais montré à l'autre membre");
+check("pay_online" in view2.booking, "mode de paiement transmis à l'écran");
 check((await bert(`/api/bookings/${b1.data.id}/messages`, { method: "POST", json: { body: "Merci ! Je passe vers 9 h." } })).status === 201, "message envoyé");
 check((await anne("/api/bookings?role=owner")).data.bookings[0].unread === 1, "message non lu côté Anne");
 const cal = (await bert(`/api/items/${ids[1]}`)).data.calendar;
