@@ -51,6 +51,7 @@ const routes = [
   ["DELETE", /^\/api\/items\/([a-z0-9]+)$/, items.remove],
   ["GET", /^\/api\/items\/([a-z0-9]+)\/quote$/, items.getQuote],
   ["PUT", /^\/api\/items\/([a-z0-9]+)\/blocks$/, items.setBlocks],
+  ["PUT", /^\/api\/items\/([a-z0-9]+)\/availability$/, items.setAvailability],
   ["POST", /^\/api\/items\/([a-z0-9]+)\/promos$/, items.addPromo],
   ["DELETE", /^\/api\/items\/([a-z0-9]+)\/promos\/([a-z0-9]+)$/, items.deletePromo],
   ["POST", /^\/api\/items\/([a-z0-9]+)\/photos$/, items.uploadPhoto],

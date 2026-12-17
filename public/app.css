@@ -659,6 +659,42 @@ input::placeholder, textarea::placeholder { color: #9A9A9A; }
 .ph-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 1; border-radius: 12px; border: 2px dashed var(--line-2); cursor: pointer; font-weight: 650; font-size: .85rem; color: var(--ink-2); transition: border-color .15s, background .15s; }
 .ph-add:hover { border-color: var(--ink); background: var(--bg-2); }
 .ph-add:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.edit-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 18px; padding: 2px 16px 6px; scrollbar-width: none; }
+.edit-tabs::-webkit-scrollbar { display: none; }
+.edit-tabs button { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--line-2); background: var(--bg); font: inherit; font-weight: 650; font-size: .92rem; color: var(--ink); cursor: pointer; }
+.edit-tabs button .ic { width: 18px; height: 18px; }
+.edit-tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.edit-tabs .tab-n { font-size: .75rem; font-weight: 750; padding: 2px 7px; border-radius: 999px; background: var(--bg-3); color: var(--ink-2); }
+.edit-tabs button.on .tab-n { background: rgba(255,255,255,.18); color: #fff; }
+.edit-one { max-width: 860px; }
+.edit-one > h2 { font-size: 1.1rem; margin: 0 0 6px; }
+.edit-one > h2.cal-h { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+.edit-one > p.small { margin: 0 0 14px; }
+.ph-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ph-head h2 { font-size: 1.1rem; margin: 0 0 6px; }
+.ph-count { font-weight: 750; font-size: .9rem; color: var(--ink-2); }
+.edit-one .ph-grid { max-width: 640px; }
+.ph-add small { font-size: .75rem; font-weight: 600; color: var(--ink-3); }
+.ph-add.first { grid-column: 1 / -1; aspect-ratio: auto; min-height: 180px; background: var(--bg-2); }
+.ph-add.first .ic { width: 32px; height: 32px; }
+.ph-tips { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 6px; font-size: .88rem; color: var(--ink-2); }
+.ph-tips li { display: flex; gap: 8px; align-items: flex-start; }
+.ph-tips .ic { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--green-ink); }
+.chips-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips-pick input { position: absolute; opacity: 0; }
+.chips-pick span { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--line-2); font-weight: 650; font-size: .92rem; cursor: pointer; background: var(--bg); }
+.chips-pick input:checked + span { background: var(--sun); border-color: var(--ink); }
+.chips-pick input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+.until-date { max-width: 260px; margin-top: 12px; }
+.until-sum { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--green-soft); color: var(--green-ink); font-weight: 650; font-size: .92rem; }
+.until-sum .ic { width: 18px; height: 18px; flex: none; }
+.cal-d.closed > span { border-style: dotted; opacity: .55; }
+.range-bar { position: sticky; bottom: calc(var(--tab, 0px) + 10px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--bg); border: 2px solid var(--ink); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.range-bar p { margin: 0; display: grid; gap: 2px; }
+.range-bar small { color: var(--ink-3); font-size: .82rem; }
+.range-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.wiz-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 560px) { .wiz-foot .btn { flex: 1; } }
 .promo-rows { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
 .promo-rows li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .promo-rows .mini-btn { background: var(--bg-2); }

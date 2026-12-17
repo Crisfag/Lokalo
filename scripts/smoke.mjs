@@ -143,7 +143,30 @@ check(mine.find((i) => i.id === ids[5]).suggest_promo === false, "pas de suggest
 const up = await anne(`/api/items/${ids[0]}/photos`, { method: "POST", raw: png, type: "image/png" });
 check(up.status === 201 && up.data.photos.length === 1, "photo envoyée");
 check((await fetch(BASE + "/photos/" + up.data.photos[0])).status === 200, "photo servie");
+for (let i = 1; i < 6; i++) await anne(`/api/items/${ids[0]}/photos`, { method: "POST", raw: png, type: "image/png" });
+const ph7 = await anne(`/api/items/${ids[0]}/photos`, { method: "POST", raw: png, type: "image/png" });
+check(ph7.status === 400 && ph7.data.error === "too_many_photos", "6 photos maximum par annonce");
+check((await anne(`/api/items/${ids[0]}`)).data.max_photos === 6, "limite de photos annoncée à l'écran");
 await anne(`/api/items/${ids[0]}/photos`, { method: "PUT", json: { photos: [] } });
+
+// Période de disponibilité choisie par le loueur, et blocage d'une période entière.
+const avail = (who, v) => who(`/api/items/${ids[0]}/availability`, { method: "PUT", json: { available_until: v } });
+const freeOn = async (d) => (await bert(`/api/items/${ids[0]}/quote?start=${d}&end=${d}`)).data.available;
+check((await avail(anne, add(T, -1))).data.error === "bad_until", "période : pas de date passée");
+check((await avail(anne, add(T, 800))).data.error === "bad_until", "période : deux ans au plus");
+check((await avail(bert, add(T, 10))).status === 403, "période : seulement le propriétaire");
+check((await avail(anne, add(T, 10))).data.available_until === add(T, 10), "louable jusqu'à J+10");
+check(await freeOn(add(T, 10)) === true && await freeOn(add(T, 11)) === false, "plus réservable après la période");
+const cal0 = (await anne(`/api/items/${ids[0]}`)).data;
+check(cal0.item.available_until === add(T, 10) && cal0.calendar.find((c) => c.day === add(T, 11)).state === "closed" && cal0.calendar.length === 366, "calendrier du loueur sur un an, jours hors période marqués");
+check(!(await bert(`/api/items?start=${add(T, 12)}&end=${add(T, 13)}`)).data.items.some((i) => i.id === ids[0]), "hors période : absent de la recherche par dates");
+check((await bert("/api/bookings", { method: "POST", json: { item_id: ids[0], start_day: add(T, 20), end_day: add(T, 21) } })).data.error === "unavailable", "hors période : réservation refusée");
+check((await avail(anne, null)).data.available_until === null && await freeOn(add(T, 40)) === true, "sans limite de date");
+const span = Array.from({ length: 30 }, (_, i) => add(T, 60 + i));
+await anne(`/api/items/${ids[0]}/blocks`, { method: "PUT", json: { add: span } });
+check(await freeOn(add(T, 75)) === false && (await anne(`/api/items/${ids[0]}`)).data.calendar.filter((c) => c.state === "blocked").length >= 30, "période de 30 jours bloquée d'un coup");
+await anne(`/api/items/${ids[0]}/blocks`, { method: "PUT", json: { remove: span } });
+check(await freeOn(add(T, 75)) === true, "période libérée");
 
 // Frais de service (lancer le serveur avec --var FEE_PERCENT:7), remises longue durée.
 const fee = (await bert(`/api/items/${ids[2]}`)).data.fee_percent;

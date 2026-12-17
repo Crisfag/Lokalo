@@ -53,6 +53,7 @@ const ago = (iso) => {
   return rtf.format(-Math.round(s / 86400), "day");
 };
 const addDays = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const dayRange = (a, b) => { const out = []; for (let x = a; x <= b && out.length < 800; x = addDays(x, 1)) out.push(x); return out; };
 const todayBE = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
 const photoUrl = (k) => `/photos/${k}`;
 const colon = () => (S.lang === "fr" ? " : " : ": ");
@@ -298,8 +299,8 @@ function calendar(el, days, opts) {
         const info = days.get(day);
         const cls = ["cal-d"];
         if (!info) cls.push("past");
-        else { cls.push(info.state); if (info.percent && info.state === "free") cls.push("promo"); if (opts.sel) { const s = opts.sel(day); if (s) cls.push(s); } }
-        const clickable = info && (opts.mode === "block" ? info.state !== "booked" : info.state === "free");
+        else { cls.push(info.state === "closed" ? "blocked closed" : info.state); if (info.percent && info.state === "free") cls.push("promo"); if (opts.sel) { const s = opts.sel(day); if (s) cls.push(s); } }
+        const clickable = info && (opts.mode === "block" ? !["booked", "closed"].includes(info.state) : info.state === "free");
         html += `<button type="button" class="${cls.join(" ")}" data-day="${day}" ${clickable ? "" : "disabled"} aria-label="${dayFmt(day, { weekday: "long", day: "numeric", month: "long" })}${info ? ", " + t("cal." + info.state) : ""}${info && info.percent ? ", −" + info.percent + " %" : ""}"><span>${i}</span>${info && info.percent && info.state === "free" ? `<small>−${info.percent}%</small>` : ""}</button>`;
       }
       html += "</div></div>";
@@ -1042,20 +1043,48 @@ function shrink(file, max = 1600) {
 }
 
 // ---------- Éditeur d'annonce ----------
-async function pageEdit(id) {
+const EDIT_TABS = [["infos", "edit"], ["photos", "camera"], ["dispos", "calendar"], ["promos", "tag"]];
+const HORIZONS = [2, 3, 6, 12];
+const addMonths = (d, n) => { const x = new Date(d + "T12:00:00Z"); const day = x.getUTCDate(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + n); x.setUTCDate(Math.min(day, new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate())); return x.toISOString().slice(0, 10); };
+
+async function pageEdit(id, q = new URLSearchParams()) {
   if (!S.me) { location.hash = "#/connexion?next=/espace/objet/" + id; return; }
   const isNew = id === "nouveau";
   let d = null;
   if (!isNew) { app.innerHTML = `<div class="wrap page">${loading()}</div>`; d = await api(`/api/items/${id}`); if (!d.mine) { location.hash = "#/objet/" + id; return; } }
   const it = d ? d.item : { title: "", description: "", category: "", city: S.me.city, postal_code: S.me.postal_code, price_day: 500, deposit: 0, min_days: 1, instant_book: false, last_minute: true, auto_promo: 0, discount_3d: 0, discount_7d: 0, status: "active", photos: [], deposit_hold: false };
+  const wizard = isNew || q.get("new") === "1";
+  let tab = isNew ? "infos" : EDIT_TABS.some(([k]) => k === q.get("tab")) ? q.get("tab") : "infos";
+  if (wizard && !isNew && !["photos", "dispos"].includes(tab)) tab = "photos";
+  const maxPhotos = (d && d.max_photos) || 6;
   const po = await api("/api/me/payouts").catch(() => ({ enabled: false }));
   const flash = sessionStorage.getItem("lk_flash"); sessionStorage.removeItem("lk_flash");
+  const step = { infos: 0, photos: 1, dispos: 2 };
   app.innerHTML = `<div class="wrap page edit-page">
     <a class="back" href="#/espace?tab=items">${icon("left")}${t("dash.tab.items")}</a>
     <div class="space-title"><h1>${isNew ? t("edit.new") : esc(it.title)}</h1>${isNew ? "" : `<a class="btn btn-ghost btn-sm" href="#/objet/${id}">${icon("eye")}${t("edit.view")}</a>`}</div>
     ${flash ? `<p class="notice notice-ok">${icon("check")}${esc(flash)}</p>` : ""}
-    ${isNew ? `<ol class="steps-bar"><li class="on">${t("edit.step1")}</li><li>${t("edit.step2")}</li><li>${t("edit.step3")}</li></ol>` : ""}
-    <div class="edit-layout">
+    ${wizard ? `<ol class="steps-bar" id="steps">${["edit.step1", "edit.step2", "edit.step3"].map((k, i) => `<li class="${i <= step[tab] ? "on" : ""}" ${i === step[tab] ? 'aria-current="step"' : ""}>${t(k)}</li>`).join("")}</ol>`
+      : `<nav class="edit-tabs" aria-label="${t("edit.tabs")}">${EDIT_TABS.map(([k, ic]) => `<button type="button" data-tab="${k}" class="${k === tab ? "on" : ""}" aria-pressed="${k === tab}">${icon(ic)}<span>${t("edit.tab." + k)}</span>${k === "photos" ? `<b class="tab-n" id="phn">${it.photos.length}/${maxPhotos}</b>` : ""}</button>`).join("")}</nav>`}
+    <div id="etab"></div></div>`;
+  const host = $("#etab");
+  const go = (k) => {
+    tab = k;
+    history.replaceState(null, "", `#/espace/objet/${id}?tab=${k}${wizard && !isNew ? "&new=1" : ""}`);
+    $$(".edit-tabs [data-tab]").forEach((b) => { b.classList.toggle("on", b.dataset.tab === k); b.setAttribute("aria-pressed", b.dataset.tab === k); });
+    $$("#steps li").forEach((li, i) => { li.classList.toggle("on", i <= step[k]); if (i === step[k]) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current"); });
+    ({ infos: drawInfos, photos: drawPhotoTab, dispos: drawDispos, promos: drawPromoTab })[k]();
+    window.scrollTo(0, 0);
+  };
+  $$(".edit-tabs [data-tab]").forEach((b) => b.onclick = () => go(b.dataset.tab));
+  const wizFoot = (next) => wizard ? `<div class="wiz-foot">${next === "done"
+    ? `<a class="btn btn-ink" href="#/objet/${id}">${icon("check")}${t("edit.finish")}</a>`
+    : `<button type="button" class="btn btn-ghost" data-go="${next}">${t("edit.skip")}</button><button type="button" class="btn btn-ink" data-go="${next}">${t("edit.next")} ${icon("arrow")}</button>`}</div>` : "";
+  const wireFoot = () => $$("[data-go]", host).forEach((b) => b.onclick = () => go(b.dataset.go));
+
+  // ----- Infos -----
+  function drawInfos() {
+    host.innerHTML = `<div class="edit-layout">
       <form class="panel form" id="ef">
         <h2>${t("edit.what")}</h2>
         ${field(t("edit.f.category"), `<div class="cat-pick">${CATS.map((c) => `<label><input type="radio" name="category" value="${c}" ${it.category === c ? "checked" : ""} required><span style="--bg:${ILLO_BG[c]}">${illo(c)}<em>${t("cat." + c)}</em></span></label>`).join("")}</div>`)}
@@ -1078,66 +1107,157 @@ async function pageEdit(id) {
         ${toggle("last_minute", it.last_minute, t("edit.f.lastminute"), t("edit.f.lastminute.help"))}
         ${field(t("edit.f.autopromo"), `<select name="auto_promo">${[0, 10, 15, 20, 25, 30, 40, 50].map((p) => `<option value="${p}" ${Number(it.auto_promo) === p ? "selected" : ""}>${p ? "−" + p + " %" : t("edit.f.autopromo.none")}</option>`).join("")}</select>`, t("edit.f.autopromo.help"))}
         ${toggle("status", it.status === "active", t("edit.f.status"), t("edit.f.status.help"))}
-        <div class="form-foot"><button class="btn btn-ink">${isNew ? t("edit.create") : t("common.save")}</button>
+        <div class="form-foot"><button class="btn btn-ink">${isNew ? `${t("edit.create")} ${icon("arrow")}` : t("common.save")}</button>
           ${isNew ? "" : `<button type="button" class="btn btn-danger" id="del">${icon("trash")}${t("edit.delete")}</button>`}</div>
       </form>
-      ${isNew ? `<aside class="panel tips">${illo("diy", "tips-illo")}<h2>${t("edit.tips.t")}</h2><ul class="ticks">${["edit.tip1", "edit.tip2", "edit.tip3", "edit.tip4"].map((k) => `<li>${icon("check")}${t(k)}</li>`).join("")}</ul></aside>` : `<div class="edit-side">
-        <section class="panel"><h2>${t("edit.photos")}</h2><p class="muted small">${t("edit.photos.help")}</p><div id="ph"></div></section>
-        <section class="panel"><h2>${t("edit.cal")}</h2><p class="muted small">${t("edit.cal.help")}</p><div id="ecal" class="calbox"></div></section>
-        <section class="panel"><h2>${t("edit.promos")}</h2><p class="muted small">${t("edit.promos.help")}</p><div id="pr"></div></section>
-      </div>`}
-    </div></div>`;
-  const f = $("#ef"); wireCity(f);
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    if (!f.category.value) { toast(t("edit.need_cat"), "err"); return; }
-    const v = formData(f); v.status = v.status ? "active" : "paused";
-    const btn = f.querySelector(".form-foot .btn-ink"); btn.disabled = true;
-    try {
-      if (isNew) { const r = await api("/api/items", { method: "POST", json: v }); sessionStorage.setItem("lk_flash", t("edit.after_create")); location.hash = "#/espace/objet/" + r.id; }
-      else { await api(`/api/items/${id}`, { method: "PUT", json: v }); toast(t("edit.saved")); btn.disabled = false; }
-    } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
-  };
-  if (isNew) return;
-  $("#del").onclick = async () => {
-    if (!confirm(t("edit.delete.confirm"))) return;
-    try { await api(`/api/items/${id}`, { method: "DELETE" }); toast(t("edit.deleted")); location.hash = "#/espace?tab=items"; } catch (err) { toast(errText(err), "err"); }
-  };
+      <aside class="panel tips">${illo("diy", "tips-illo")}<h2>${t("edit.tips.t")}</h2><ul class="ticks">${["edit.tip1", "edit.tip2", "edit.tip3", "edit.tip4"].map((k) => `<li>${icon("check")}${t(k)}</li>`).join("")}</ul>${isNew ? `<p class="small muted">${t("edit.tips.next")}</p>` : ""}</aside>
+    </div>`;
+    const f = $("#ef"); wireCity(f);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!f.category.value) { toast(t("edit.need_cat"), "err"); return; }
+      const v = formData(f); v.status = v.status ? "active" : "paused";
+      const btn = f.querySelector(".form-foot .btn-ink"); btn.disabled = true;
+      try {
+        if (isNew) { const r = await api("/api/items", { method: "POST", json: v }); sessionStorage.setItem("lk_flash", t("edit.after_create")); location.hash = `#/espace/objet/${r.id}?tab=photos&new=1`; }
+        else {
+          await api(`/api/items/${id}`, { method: "PUT", json: v });
+          Object.assign(it, v, { price_day: Math.round(Number(v.price_day) * 100), deposit: Math.round(Number(v.deposit) * 100), min_days: Number(v.min_days), discount_3d: Number(v.discount_3d), discount_7d: Number(v.discount_7d), instant_book: !!v.instant_book, last_minute: !!v.last_minute, deposit_hold: !!v.deposit_hold });
+          toast(t("edit.saved")); btn.disabled = false;
+        }
+      } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
+    };
+    if (!isNew) $("#del").onclick = async () => {
+      if (!confirm(t("edit.delete.confirm"))) return;
+      try { await api(`/api/items/${id}`, { method: "DELETE" }); toast(t("edit.deleted")); location.hash = "#/espace?tab=items"; } catch (err) { toast(errText(err), "err"); }
+    };
+  }
 
+  // ----- Photos -----
   let photos = it.photos;
+  function drawPhotoTab() {
+    host.innerHTML = `<section class="panel edit-one"><div class="ph-head"><h2>${t("edit.photos")}</h2><span class="ph-count" id="phc"></span></div>
+      <p class="muted small">${t("edit.photos.help", { n: maxPhotos })}</p><div id="ph"></div>
+      <ul class="ph-tips">${["edit.photos.tip1", "edit.photos.tip2", "edit.photos.tip3"].map((k) => `<li>${icon("check")}${t(k)}</li>`).join("")}</ul>
+      ${wizFoot("dispos")}</section>`;
+    wireFoot(); drawPhotos();
+  }
   const drawPhotos = () => {
-    $("#ph").innerHTML = `<div class="ph-grid">${photos.map((p, i) => `<figure class="${i ? "" : "cover"}"><img src="${photoUrl(p)}" alt="">
+    const ph = $("#ph"); if (!ph) return;
+    const left = maxPhotos - photos.length;
+    $("#phc").textContent = `${photos.length}/${maxPhotos}`;
+    if ($("#phn")) $("#phn").textContent = `${photos.length}/${maxPhotos}`;
+    ph.innerHTML = `<div class="ph-grid">${photos.map((p, i) => `<figure class="${i ? "" : "cover"}"><img src="${photoUrl(p)}" alt="">
         ${i ? "" : `<span class="cover-tag">${t("edit.photos.cover_tag")}</span>`}
         <figcaption>${i ? `<button type="button" class="mini-btn" data-cover="${i}">${t("edit.photos.cover")}</button>` : ""}<button type="button" class="mini-btn danger" data-rmp="${i}" aria-label="${t("edit.photos.remove")}">${icon("trash")}</button></figcaption></figure>`).join("")}
-      ${photos.length < 8 ? `<label class="ph-add"><input type="file" accept="image/*" multiple hidden>${icon("camera")}<span>${t("edit.photos.add")}</span></label>` : ""}</div>`;
-    const save = async (next) => { try { photos = (await api(`/api/items/${id}/photos`, { method: "PUT", json: { photos: next } })).photos; drawPhotos(); } catch (e) { toast(errText(e), "err"); } };
-    $$("[data-cover]").forEach((b) => b.onclick = () => { const n = [...photos]; const [x] = n.splice(+b.dataset.cover, 1); n.unshift(x); save(n); });
-    $$("[data-rmp]").forEach((b) => b.onclick = () => save(photos.filter((_, i) => i !== +b.dataset.rmp)));
-    const input = $("#ph input[type=file]");
+      ${left > 0 ? `<label class="ph-add ${photos.length ? "" : "first"}"><input type="file" accept="image/*" multiple hidden>${icon("camera")}<span>${photos.length ? t("edit.photos.add") : t("edit.photos.add_first")}</span><small>${t("edit.photos.left", { n: left })}</small></label>` : ""}</div>`;
+    const save = async (next) => { try { photos = (await api(`/api/items/${id}/photos`, { method: "PUT", json: { photos: next } })).photos; it.photos = photos; drawPhotos(); } catch (e) { toast(errText(e), "err"); } };
+    $$("[data-cover]", ph).forEach((b) => b.onclick = () => { const n = [...photos]; const [x] = n.splice(+b.dataset.cover, 1); n.unshift(x); save(n); });
+    $$("[data-rmp]", ph).forEach((b) => b.onclick = () => save(photos.filter((_, i) => i !== +b.dataset.rmp)));
+    const input = $("input[type=file]", ph);
     if (input) input.onchange = async () => {
+      const files = [...input.files];
+      if (files.length > left) toast(t("edit.photos.too_many", { n: maxPhotos }), "err");
       input.closest(".ph-add").querySelector("span").textContent = t("edit.photos.uploading");
-      for (const file of [...input.files].slice(0, 8 - photos.length)) {
-        try { photos = (await api(`/api/items/${id}/photos`, { method: "POST", blob: await shrink(file) })).photos; } catch (e) { toast(errText(e), "err"); }
+      for (const file of files.slice(0, left)) {
+        try { photos = (await api(`/api/items/${id}/photos`, { method: "POST", blob: await shrink(file) })).photos; it.photos = photos; } catch (e) { toast(errText(e), "err"); }
       }
       drawPhotos();
     };
   };
-  drawPhotos();
 
-  const days = new Map(d.calendar.map((c) => [c.day, c]));
-  const blockCal = () => calendar($("#ecal"), days, {
-    mode: "block",
-    async onPick(day, render) {
-      const info = days.get(day);
-      const block = info.state === "free";
-      info.state = block ? "blocked" : "free"; render();
-      try { await api(`/api/items/${id}/blocks`, { method: "PUT", json: block ? { add: [day] } : { remove: [day] } }); }
-      catch (e) { info.state = block ? "free" : "blocked"; render(); toast(errText(e), "err"); }
-    },
-  });
-  blockCal();
+  // ----- Disponibilités -----
+  const days = d ? new Map(d.calendar.map((c) => [c.day, c])) : new Map();
+  let until = it.available_until || null;
+  const reloadCal = async () => { const r = await api(`/api/items/${id}`); days.clear(); r.calendar.forEach((c) => days.set(c.day, c)); return r; };
+  let anchor = null, endSel = null;
+  function drawDispos() {
+    const today = todayBE();
+    const preset = until ? HORIZONS.find((m) => addMonths(today, m) === until) : "none";
+    host.innerHTML = `<section class="panel edit-one">
+      <h2>${t("edit.until.t")}</h2><p class="muted small">${t("edit.until.help")}</p>
+      <div class="chips-pick" role="radiogroup" aria-label="${t("edit.until.t")}">
+        ${HORIZONS.map((m) => `<label><input type="radio" name="hz" value="${m}" ${preset === m ? "checked" : ""}><span>${t(m === 12 ? "edit.until.year" : "edit.until.months", { n: m })}</span></label>`).join("")}
+        <label><input type="radio" name="hz" value="none" ${!until ? "checked" : ""}><span>${t("edit.until.none")}</span></label>
+        <label><input type="radio" name="hz" value="date" ${until && !preset ? "checked" : ""}><span>${t("edit.until.date")}</span></label>
+      </div>
+      <div class="until-date" ${until && !preset ? "" : "hidden"}>${field(t("edit.until.pick"), `<input type="date" id="untild" min="${today}" max="${addDays(today, 730)}" value="${until || addMonths(today, 4)}">`)}</div>
+      <p class="until-sum" id="usum"></p>
+      <h2 class="cal-h">${t("edit.cal")}</h2><p class="muted small">${t("edit.cal.help2")}</p>
+      <div id="ecal" class="calbox"></div>
+      <div class="range-bar" id="rbar" hidden></div>
+      ${wizFoot("done")}</section>`;
+    wireFoot();
+    const sum = () => { $("#usum").innerHTML = `${icon("calendar")}${until ? t("edit.until.sum", { d: dayFmt(until, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }) : t("edit.until.sum_none")}`; };
+    sum();
+    const setUntil = async (v) => {
+      try {
+        until = (await api(`/api/items/${id}/availability`, { method: "PUT", json: { available_until: v } })).available_until;
+        it.available_until = until; sum(); await reloadCal(); anchor = endSel = null; drawCal(); toast(t("edit.saved"));
+      } catch (e) { toast(errText(e), "err"); }
+    };
+    $$("[name=hz]", host).forEach((r) => r.onchange = () => {
+      const v = r.value;
+      $(".until-date", host).hidden = v !== "date";
+      if (v === "none") setUntil(null);
+      else if (v === "date") setUntil($("#untild").value);
+      else setUntil(addMonths(today, Number(v)));
+    });
+    $("#untild").onchange = (e) => { if (e.target.value) setUntil(e.target.value); };
+    drawCal();
+  }
+  const inSel = (day) => { if (!anchor) return ""; const a = endSel && endSel < anchor ? endSel : anchor, b = endSel && endSel > anchor ? endSel : anchor; if (day === a && day === b) return "sel"; if (day === a) return "sel sel-a"; if (day === b) return "sel sel-b"; return day > a && day < b ? "sel-mid" : ""; };
+  let renderCal = null;
+  function drawCal() {
+    renderCal = calendar($("#ecal"), days, {
+      mode: "block", sel: inSel, start: anchor || undefined,
+      onPick(day, render) {
+        if (!anchor || endSel) { anchor = day; endSel = null; }
+        else if (day === anchor) { anchor = null; }
+        else endSel = day;
+        render(); drawBar();
+      },
+    });
+    drawBar();
+  }
+  function drawBar() {
+    const bar = $("#rbar"); if (!bar) return;
+    if (!anchor) { bar.hidden = true; bar.innerHTML = ""; return; }
+    const a = endSel && endSel < anchor ? endSel : anchor, b = endSel && endSel > anchor ? endSel : anchor;
+    const range = endSel ? dayRange(a, b) : [a];
+    const editable = range.filter((x) => days.get(x) && !["booked", "closed"].includes(days.get(x).state));
+    const fmt = (x) => dayFmt(x, { day: "numeric", month: "long" });
+    const hasFree = editable.some((x) => days.get(x).state === "free"), hasBlocked = editable.some((x) => days.get(x).state === "blocked");
+    bar.hidden = false;
+    bar.innerHTML = `<p><b>${endSel ? t("edit.range.sel", { a: fmt(a), b: fmt(b), n: range.length }) : fmt(a)}</b>${endSel ? "" : `<small>${t("edit.range.hint")}</small>`}</p>
+      <div class="range-btns">${hasFree ? `<button type="button" class="btn btn-ink btn-sm" data-act="block">${icon("close")}${t(endSel ? "edit.range.block" : "edit.range.block1")}</button>` : ""}
+      ${hasBlocked ? `<button type="button" class="btn btn-ghost btn-sm" data-act="free">${icon("check")}${t(endSel ? "edit.range.free" : "edit.range.free1")}</button>` : ""}
+      <button type="button" class="btn btn-ghost btn-sm" data-act="cancel">${t("common.cancel")}</button></div>`;
+    $$("[data-act]", bar).forEach((btn) => btn.onclick = async () => {
+      const act = btn.dataset.act;
+      if (act === "cancel") { anchor = endSel = null; renderCal(); drawBar(); return; }
+      const target = editable.filter((x) => days.get(x).state === (act === "block" ? "free" : "blocked"));
+      const prev = target.map((x) => days.get(x).state);
+      target.forEach((x) => { days.get(x).state = act === "block" ? "blocked" : "free"; });
+      anchor = endSel = null; renderCal(); drawBar();
+      try {
+        for (let i = 0; i < target.length; i += 400) {
+          const part = target.slice(i, i + 400);
+          await api(`/api/items/${id}/blocks`, { method: "PUT", json: act === "block" ? { add: part } : { remove: part } });
+        }
+        toast(t(act === "block" ? "edit.range.blocked" : "edit.range.freed", { n: target.length }));
+      } catch (e) { target.forEach((x, i) => { days.get(x).state = prev[i]; }); renderCal(); toast(errText(e), "err"); }
+    });
+  }
 
+  // ----- Promos -----
+  let promos = d ? d.promos : [];
+  function drawPromoTab() {
+    host.innerHTML = `<section class="panel edit-one"><h2>${t("edit.promos")}</h2><p class="muted small">${t("edit.promos.help")}</p><div id="pr"></div></section>`;
+    drawPromos(promos);
+  }
   const drawPromos = (list) => {
+    promos = list;
     const today = todayBE();
     $("#pr").innerHTML = `${list.length ? `<ul class="promo-rows">${list.map((p) => `<li><span class="pchip">${icon("tag")}${promoRange(p)}</span><button type="button" class="mini-btn danger" data-delp="${p.id}" aria-label="${t("edit.photos.remove")}">${icon("trash")}</button></li>`).join("")}</ul>` : `<p class="muted small">${t("edit.promos.none")}</p>`}
       <form id="pf2" class="promo-form">
@@ -1145,7 +1265,7 @@ async function pageEdit(id) {
         ${field(t("search.to"), `<input type="date" name="end_day" min="${today}" value="${addDays(today, 1)}" required>`)}
         ${field(t("edit.promos.percent"), `<div class="input-suffix"><input type="number" name="percent" min="5" max="70" value="20" required><span>%</span></div>`)}
         <button class="btn btn-sun btn-sm">${icon("tag")}${t("edit.promos.add")}</button></form>`;
-    const reloadPromos = async () => { const r = await api(`/api/items/${id}`); r.calendar.forEach((c) => days.set(c.day, c)); drawPromos(r.promos); blockCal(); };
+    const reloadPromos = async () => { const r = await reloadCal(); drawPromos(r.promos); };
     $$("[data-delp]").forEach((b) => b.onclick = async () => { await api(`/api/items/${id}/promos/${b.dataset.delp}`, { method: "DELETE" }); reloadPromos(); });
     $("#pf2").onsubmit = async (e) => {
       e.preventDefault();
@@ -1153,7 +1273,8 @@ async function pageEdit(id) {
       try { await api(`/api/items/${id}/promos`, { method: "POST", json: { ...v, percent: Number(v.percent) } }); toast(t("edit.promo_added")); reloadPromos(); } catch (err) { toast(errText(err), "err"); }
     };
   };
-  drawPromos(d.promos);
+
+  go(tab);
 }
 
 // ---------- Caution bloquée par carte ----------
@@ -1474,7 +1595,7 @@ async function route() {
     else if (p[0] === "nouveau-mot-de-passe") pageReset(q);
     else if (p[0] === "aide") pageHelp();
     else if (p[0] === "legal") pageLegal(p[1]);
-    else if (p[0] === "espace" && p[1] === "objet" && p[2]) await pageEdit(p[2]);
+    else if (p[0] === "espace" && p[1] === "objet" && p[2]) await pageEdit(p[2], q);
     else if (p[0] === "espace") await pageSpace(q);
     else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);
     else throw Object.assign(new Error("not_found"), { status: 404 });

@@ -24,8 +24,12 @@ et un espace R2 pour les photos.
 **Pour la personne qui prête**
 - Annonce : catégorie illustrée, prix par jour (0 = prêt gratuit), caution, durée
   minimum, remise dès 3 et dès 7 jours, réservation directe ou sur demande, dernière
-  minute acceptée ou non, jusqu'à 8 photos.
-- Calendrier : toucher un jour pour le bloquer ; les jours réservés se bloquent seuls.
+  minute acceptée ou non. Création en trois étapes : l'objet, les photos, les disponibilités.
+- Photos : jusqu'à 6, la première sert de couverture.
+- Disponibilités : période de location (2, 3, 6 mois, 1 an, sans limite ou jusqu'à une
+  date) ; après, l'objet n'est plus réservable. Calendrier sur un an : toucher un jour,
+  puis un deuxième pour bloquer ou libérer toute une période ; les jours réservés se
+  bloquent seuls.
 - Promotions : sur une période ; automatique la veille si l'objet est libre ; ou en un
   clic depuis l'espace perso (−10/−20/−30 %) quand l'objet est libre demain et que
   personne ne l'a réservé.
@@ -153,7 +157,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 176 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
+Le test complet passe alors à 189 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)

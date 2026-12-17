@@ -4,7 +4,8 @@ import { ownerOnline, onlinePercent } from "./stripe.js";
 import { requireUser, currentUser } from "./auth.js";
 
 export const CATEGORIES = ["diy", "garden", "cleaning", "moving", "party", "sport", "photo", "camping", "kids", "other"];
-const MAX_PHOTOS = 8;
+export const MAX_PHOTOS = 6;
+const MAX_HORIZON = 731; // jours : deux ans au plus
 
 // Province d'après le code postal belge.
 export function province(cp) {
@@ -29,14 +30,17 @@ const chunks = (arr, n = 90) => Array.from({ length: Math.ceil(arr.length / n) }
 
 // Indisponibilités, réservations acceptées et promotions d'un lot d'objets sur une période.
 async function loadState(env, ids, from, to) {
-  const st = new Map(ids.map((id) => [id, { blocked: new Set(), booked: new Set(), promos: [] }]));
+  const st = new Map(ids.map((id) => [id, { blocked: new Set(), booked: new Set(), closed: new Set(), promos: [] }]));
   for (const c of chunks(ids)) {
     const q = c.map(() => "?").join(",");
-    const [blocks, books, promos] = await Promise.all([
+    const [blocks, books, promos, until] = await Promise.all([
       env.DB.prepare(`SELECT item_id, day FROM item_blocks WHERE item_id IN (${q}) AND day BETWEEN ? AND ?`).bind(...c, from, to).all(),
       env.DB.prepare(`SELECT item_id, start_day, end_day FROM bookings WHERE item_id IN (${q}) AND status = 'accepted' AND start_day <= ? AND end_day >= ?`).bind(...c, to, from).all(),
       env.DB.prepare(`SELECT id, item_id, start_day, end_day, percent FROM item_promos WHERE item_id IN (${q}) AND end_day >= ? ORDER BY start_day`).bind(...c, today()).all(),
+      env.DB.prepare(`SELECT id, available_until FROM items WHERE id IN (${q}) AND available_until IS NOT NULL AND available_until < ?`).bind(...c, to).all(),
     ]);
+    // Après la période choisie par le loueur, l'objet n'est plus proposé.
+    for (const r of until.results) { const s = addDays(r.available_until, 1); for (const d of dayRange(s > from ? s : from, to)) { st.get(r.id).closed.add(d); st.get(r.id).blocked.add(d); } }
     for (const r of blocks.results) st.get(r.item_id).blocked.add(r.day);
     for (const r of books.results) for (const d of dayRange(r.start_day < from ? from : r.start_day, r.end_day > to ? to : r.end_day)) st.get(r.item_id).booked.add(d);
     for (const r of promos.results) st.get(r.item_id).promos.push(r);
@@ -155,10 +159,11 @@ export async function detail(request, env, id) {
   const mine = viewer && viewer.id === it.owner_id;
   if (it.status !== "active" && !mine) fail(404, "not_found");
   if (!mine && env.ctx) env.ctx.waitUntil(env.DB.prepare("UPDATE items SET views = views + 1 WHERE id = ?").bind(id).run());
-  const t = today(), to = addDays(t, 120);
+  const t = today();
+  const to = addDays(t, mine ? 365 : 240);
   const st = (await loadState(env, [id], t, to)).get(id);
   const calendar = dayRange(t, to).map((d) => ({
-    day: d, state: st.booked.has(d) ? "booked" : st.blocked.has(d) ? "blocked" : "free",
+    day: d, state: st.booked.has(d) ? "booked" : st.closed.has(d) ? "closed" : st.blocked.has(d) ? "blocked" : "free",
     percent: percentFor(it, d, st.promos, t),
   }));
   const [reviews, ownerStats, similarRows, fav, ownerCount] = await Promise.all([
@@ -179,10 +184,10 @@ export async function detail(request, env, id) {
       postal_code: it.postal_code, province: province(it.postal_code), price_day: it.price_day, deposit: it.deposit,
       min_days: it.min_days, instant_book: !!it.instant_book, last_minute: !!it.last_minute, auto_promo: it.auto_promo,
       discount_3d: it.discount_3d, discount_7d: it.discount_7d, views: it.views, deposit_hold: !!it.deposit_hold,
-      photos: JSON.parse(it.photos || "[]"), status: it.status, created_at: it.created_at,
+      photos: JSON.parse(it.photos || "[]"), status: it.status, created_at: it.created_at, available_until: it.available_until || null,
     },
     owner: { id: it.owner_id, name: it.owner_name.split(" ")[0], city: it.owner_city, bio: it.owner_bio, avatar: it.owner_avatar, since: it.owner_since, rating: ownerStats.rating, reviews: ownerStats.n, items: ownerCount.n },
-    calendar, promos: st.promos, reviews: reviews.results, mine: !!mine, today: t, similar, favorite: !!fav, pay_online: online, fee_percent: onlinePercent(env, online),
+    calendar, promos: st.promos, max_photos: MAX_PHOTOS, reviews: reviews.results, mine: !!mine, today: t, similar, favorite: !!fav, pay_online: online, fee_percent: onlinePercent(env, online),
     deposit_card: !!(online && it.deposit_hold && it.deposit > 0),
   });
 }
@@ -212,6 +217,21 @@ function readItem(b, user) {
     auto_promo: int(b.auto_promo, 0, 70, 0), deposit_hold: b.deposit_hold ? 1 : 0, status: b.status === "paused" ? "paused" : "active",
     discount_3d: int(b.discount_3d, 0, 60, 0), discount_7d: int(b.discount_7d, 0, 70, 0),
   };
+}
+
+// Période de disponibilité : une date (au plus deux ans), ou rien pour « sans limite ».
+function readUntil(v) {
+  if (v === null || v === "" || v === undefined) return null;
+  const t = today();
+  if (!isDay(v) || v < t || v > addDays(t, MAX_HORIZON)) fail(400, "bad_until");
+  return v;
+}
+
+export async function setAvailability(request, env, id) {
+  await ownedItem(request, env, id);
+  const until = readUntil((await body(request)).available_until);
+  await env.DB.prepare("UPDATE items SET available_until = ? WHERE id = ?").bind(until, id).run();
+  return json({ ok: true, available_until: until });
 }
 
 export async function create(request, env) {
