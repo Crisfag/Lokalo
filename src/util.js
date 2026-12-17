@@ -72,11 +72,19 @@ export function quote(item, start, end, promos, feePercent = 0) {
   const afterPromos = days.reduce((s, d) => s + d.price, 0);
   const long_percent = longDiscount(item, days.length);
   const total = Math.round(afterPromos * (100 - long_percent) / 100);
-  const fee = Math.round(total * feePercent / 100);
+  const byPercent = Math.round(total * feePercent / 100);
+  const floor = feePercent > 0 && total > 0 ? minServiceFee(total) : 0;
+  const fee = Math.max(byPercent, floor);
   return {
     days, full, total, discount: full - total, promo_discount: full - afterPromos,
-    long_percent, long_discount: afterPromos - total, fee, fee_percent: feePercent, to_pay: total + fee, deposit: item.deposit,
+    long_percent, long_discount: afterPromos - total, fee, fee_percent: feePercent, fee_min: fee > byPercent, to_pay: total + fee, deposit: item.deposit,
   };
 }
+
+// Frais de service minimum : ils couvrent au moins 150 % des frais Stripe d'un paiement par carte
+// européenne standard (1,5 % + 0,25 €), calculés sur le montant payé (location + frais).
+// Ex. : location de 5 € → 0,50 € au lieu de 0,35 €. Au-delà d'environ 8 €, les 7 % suffisent.
+export const STRIPE_FIXED = 25, STRIPE_RATE = 0.015, FEE_COVER = 1.5;
+export const minServiceFee = (total) => Math.ceil((FEE_COVER * (STRIPE_FIXED + STRIPE_RATE * total)) / (1 - FEE_COVER * STRIPE_RATE));
 
 export const feePercent = (env) => Math.max(0, Math.min(20, Number(env.FEE_PERCENT || 0)));

@@ -50,6 +50,9 @@ et un espace R2 pour les photos.
 Le propriétaire reçoit le prix qu'il fixe. Les frais (`FEE_PERCENT`, 7 %) s'ajoutent au
 total payé par la personne qui loue, **seulement quand le paiement se fait en ligne**.
 Un objet payé en main propre ne coûte rien : Lokalo ne pourrait pas encaisser ces frais.
+Minimum : les frais couvrent toujours au moins 150 % des frais Stripe d'une carte européenne
+(1,5 % + 0,25 €), soit 0,50 € pour une location de 5 € ; au-delà d'environ 8 €, les 7 % suffisent
+(`minServiceFee` dans `src/util.js`).
 
 ## État des lieux en photos
 
@@ -157,7 +160,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 191 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
+Le test complet passe alors à 194 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)

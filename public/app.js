@@ -593,7 +593,7 @@ async function pageItem(id, q) {
           ${it.price_day ? `<div><dt>${t("item.price_days", { p: money(it.price_day), n })}</dt><dd>${money(qd.full)}</dd></div>` : ""}
           ${qd.promo_discount ? `<div class="disc"><dt>${t("item.promo_disc")}</dt><dd>−${money(qd.promo_discount)}</dd></div>` : ""}
           ${qd.long_discount ? `<div class="disc"><dt>${t("item.long_disc", { p: qd.long_percent })}</dt><dd>−${money(qd.long_discount)}</dd></div>` : ""}
-          ${qd.fee ? `<div><dt>${t("item.fee", { p: qd.fee_percent })} <button type="button" class="info" aria-label="${t("item.fee.why")}" title="${t("item.fee.why")}">${icon("help")}</button></dt><dd>${money(qd.fee)}</dd></div>` : ""}
+          ${qd.fee ? `<div><dt>${qd.fee_min ? t("item.fee_min") : t("item.fee", { p: qd.fee_percent })} <button type="button" class="info" aria-label="${t("item.fee.why")}" title="${t("item.fee.why")}">${icon("help")}</button></dt><dd>${money(qd.fee)}</dd></div>` : ""}
           <div class="tot"><dt>${t("item.total")}</dt><dd>${qd.to_pay ? money(qd.to_pay) : t("card.free")}</dd></div>
         </dl>
         ${qd.deposit ? `<p class="small muted dep">${icon("lock")}${t(d.deposit_card ? "item.deposit_card_note" : "item.deposit_note", { d: money(qd.deposit) })}</p>` : ""}
