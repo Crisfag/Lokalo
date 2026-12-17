@@ -189,15 +189,37 @@ else {
   const it2 = (await dina("/api/items", { method: "POST", json: { title: "Ponceuse orbitale", category: "diy", price_day: 9, city: "Liège", postal_code: "4000" } })).data.id;
   check((await eric(`/api/items/${it}`)).data.pay_online === false, "sans compte de virement : paiement en main propre, sans frais");
   check((await dina("/api/me/payouts")).data.account === false, "virements pas encore activés");
-  const on = await dina("/api/me/payouts", { method: "POST", json: {} });
-  check(on.status === 200 && on.data.url.startsWith("https://connect.stripe.test/"), "lien d'inscription Stripe");
-  const acct = (await mock("/_calls")).filter((c) => c.path === "/v1/accounts").pop();
-  check(acct.params.country === "BE" && acct.params["capabilities[transfers][requested]"] === "true" && acct.idem.startsWith("account-"), "compte Express belge créé");
-  check((await dina("/api/me/payouts", { method: "POST", json: {} })).status === 200 && (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST" && c.params.email === acct.params.email).length === 1, "pas de second compte");
-  const st1 = (await dina("/api/me/payouts")).data;
-  check(st1.account && !st1.ready, "inscription en cours");
+  // Inscription comme sur Vinted : un formulaire dans Lokalo (identité + IBAN), sans compte Stripe à créer.
+  const PO = { first_name: "Dina", last_name: "Lambert", dob: "1990-04-12", line1: "Rue Saint-Gilles 12", postal_code: "4000", city: "Liège", phone: "0499 11 22 33", iban: "BE68 5390 0754 7034", accept: true };
+  const bad = async (patch) => (await dina("/api/me/payouts", { method: "POST", json: { ...PO, ...patch } })).data.error;
+  check(await bad({ iban: "BE68 5390 0754 7035" }) === "bad_iban", "IBAN à la mauvaise clé refusé");
+  check(await bad({ dob: "2015-01-01" }) === "too_young", "moins de 18 ans refusé");
+  check(await bad({ postal_code: "40" }) === "bad_address", "adresse incomplète refusée");
+  check(await bad({ phone: "12" }) === "bad_phone", "téléphone invalide refusé");
+  check(await bad({ accept: false }) === "accept_required", "conditions à accepter");
+  check(!(await mock("/_calls")).some((c) => c.path === "/v1/accounts" && c.method === "POST"), "rien envoyé à Stripe tant que le formulaire n'est pas bon");
+  const on = await dina("/api/me/payouts", { method: "POST", json: PO });
+  check(on.status === 200 && on.data.ready === true && on.data.bank.last4 === "7034" && !on.data.url, "cagnotte active tout de suite, sans quitter Lokalo");
+  const acct = (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST").pop();
+  check(acct.params.country === "BE" && acct.params["capabilities[transfers][requested]"] === "true" && acct.idem.startsWith("account-"), "compte belge créé");
+  check(acct.params["controller[stripe_dashboard][type]"] === "none" && acct.params["controller[requirement_collection]"] === "application", "aucun tableau de bord Stripe : tout se passe dans Lokalo");
+  check(acct.params["individual[dob][year]"] === "1990" && acct.params["individual[address][postal_code]"] === "4000" && acct.params["individual[phone]"] === "+32499112233", "identité transmise");
+  check(acct.params["external_account[account_number]"] === "BE68539007547034" && acct.params["tos_acceptance[date]"], "IBAN et acceptation des conditions transmis");
+  check((await dina("/api/me/payouts", { method: "POST", json: PO })).status === 200 && (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST" && c.params.email === acct.params.email).length === 1, "pas de second compte");
+  const ch = await dina("/api/me/payouts/iban", { method: "PUT", json: { iban: "BE71 0961 2345 6769" } });
+  check(ch.status === 200 && ch.data.bank.last4 === "6769" && ch.data.ready, "IBAN modifié");
+  check((await dina("/api/me/payouts/iban", { method: "PUT", json: { iban: "BE00 1234" } })).data.error === "bad_iban", "nouvel IBAN invalide refusé");
   check((await hook("account.updated", { id: acct.res.id, payouts_enabled: true, capabilities: { transfers: "active" } }).then((r) => r.status)) === 200, "webhook account.updated accepté");
   check((await dina("/api/me/payouts")).data.ready === true, "virements actifs");
+  // Pièce d'identité, seulement si la vérification la demande.
+  const gil = client();
+  await gil("/api/auth/signup", { method: "POST", json: { email: `gil.${stamp}@exemple.be`, password: "motdepasse1", name: "Gil Docquier", city: "Namur", postal_code: "5000" } });
+  const g1 = (await gil("/api/me/payouts", { method: "POST", json: { ...PO, first_name: "Gil", last_name: "Docquier", city: "Namur", postal_code: "5000" } })).data;
+  check(!g1.ready && g1.needs.includes("document"), "pièce d'identité demandée si nécessaire");
+  check((await gil("/api/me/payouts/document?side=front", { method: "POST", raw: Buffer.from("pas une image"), type: "text/plain" })).status === 415, "document : photo uniquement");
+  const g2 = await gil("/api/me/payouts/document?side=front", { method: "POST", raw: png, type: "image/png" });
+  const fc = (await mock("/_calls")).filter((c) => c.path === "/v1/files").pop();
+  check(g2.status === 200 && g2.data.ready === true && fc && fc.account && fc.params.size > png.length, "pièce envoyée à Stripe, cagnotte active");
   check((await fetch(BASE + "/api/stripe/webhook", { method: "POST", headers: { "stripe-signature": "t=1,v1=00" }, body: "{}" })).status === 400, "webhook mal signé refusé");
 
   const d1 = (await eric(`/api/items/${it}`)).data;
@@ -317,7 +339,7 @@ else {
   const A = w0.pending;
   check(w1.available === A && A >= 1000 && w1.moves.some((m) => m.kind === "earned" && m.amount === 1000 && m.booking === k1.data.id), "cagnotte : gains disponibles, location dans l'historique");
   // Éric active aussi les paiements et loue un objet ; Dina le paie avec sa cagnotte.
-  await eric("/api/me/payouts", { method: "POST", json: {} });
+  await eric("/api/me/payouts", { method: "POST", json: { ...PO, first_name: "Éric", last_name: "Martin", postal_code: "4020", iban: "BE71 0961 2345 6769" } });
   const eacct = (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST").pop().res.id;
   await hook("account.updated", { id: eacct, payouts_enabled: true, capabilities: { transfers: "active" } });
   const ei = (await eric("/api/items", { method: "POST", json: { title: "Brouette", category: "garden", price_day: 5, city: "Liège", postal_code: "4020", instant_book: true, last_minute: true } })).data.id;

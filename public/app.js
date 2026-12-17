@@ -809,6 +809,84 @@ function wireBookingActions(root, after) {
   });
 }
 
+// ---------- Paiements en ligne : inscription dans Lokalo (comme Vinted) ----------
+// IBAN : clé de contrôle modulo 97, vérifiée avant l'envoi.
+const cleanIban = (v) => String(v || "").replace(/\s+/g, "").toUpperCase();
+function ibanOk(v) {
+  const iban = cleanIban(v);
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) return false;
+  const r = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+  let m = 0; for (const d of r) m = (m * 10 + Number(d)) % 97;
+  return m === 1;
+}
+const groupIban = (v) => cleanIban(v).replace(/(.{4})/g, "$1 ").trim();
+function payoutForm(po) {
+  const [first, ...rest] = (S.me.name || "").split(" ");
+  const maxDob = new Date(Date.now() - 18 * 365.25 * 864e5).toISOString().slice(0, 10);
+  return `<section class="panel payouts payouts-form" id="po-panel"><div class="panel-head">${icon("piggy")}<div>
+      <h2>${t("po.none.t")}</h2><p>${t("po.none.d", { p: po.fee_percent || 0 })}</p></div></div>
+    <form class="form po-form" id="po-form" novalidate>
+      <div class="row2">${field(t("po.first"), `<input name="first_name" required autocomplete="given-name" value="${esc(first || "")}">`)}${field(t("po.last"), `<input name="last_name" required autocomplete="family-name" value="${esc(rest.join(" "))}">`)}</div>
+      ${field(t("po.dob"), `<input name="dob" type="date" required autocomplete="bday" max="${maxDob}">`)}
+      ${field(t("po.line1"), `<input name="line1" required autocomplete="address-line1" placeholder="${t("po.line1.ph")}">`)}
+      ${cityField(S.me.city || "", S.me.postal_code || "")}
+      ${field(t("po.phone"), `<input name="phone" type="tel" required autocomplete="tel" value="${esc(S.me.phone || "")}" placeholder="0470 12 34 56">`)}
+      ${field(t("po.iban"), `<input name="iban" required autocomplete="off" spellcheck="false" placeholder="BE68 5390 0754 7034">`, t("po.iban.help"))}
+      <label class="check-line"><input type="checkbox" name="accept"><span>${t("po.accept", { l: `<a href="https://stripe.com/fr-be/legal/connect-account" target="_blank" rel="noopener">${t("po.accept.link")}</a>` })}</span></label>
+      <button class="btn btn-ink btn-lg wide">${icon("piggy")}${t("po.start")}</button>
+      <p class="small muted po-why">${icon("shield")}<span>${t("po.why")}</span></p>
+    </form></section>`;
+}
+function docPanel() {
+  return `<section class="panel payouts payouts-document" id="po-panel"><div class="panel-head">${icon("shield")}<div>
+      <h2>${t("po.document.t")}</h2><p>${t("po.document.d")}</p></div></div>
+    <div class="doc-sides">${["front", "back"].map((side) => `<label class="chk-add doc-side" data-side="${side}">${icon("camera")}<span>${t("po.doc." + side)}</span><input type="file" accept="image/jpeg,image/png" hidden></label>`).join("")}</div>
+    <p class="small muted po-why">${icon("lock")}<span>${t("po.doc.why")}</span></p></section>`;
+}
+function wirePayouts(el, reload) {
+  const f = $("#po-form", el);
+  if (f) {
+    wireCity(f);
+    f.iban.addEventListener("blur", () => { if (f.iban.value) f.iban.value = groupIban(f.iban.value); });
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = formData(f);
+      if (!v.first_name.trim() || !v.last_name.trim()) { toast(t("err.name_required"), "err"); return; }
+      if (!v.dob) { toast(t("err.bad_dob"), "err"); f.dob.focus(); return; }
+      if (!ibanOk(v.iban)) { toast(t("err.bad_iban"), "err"); f.iban.focus(); return; }
+      if (!v.accept) { toast(t("err.accept_required"), "err"); return; }
+      const btn = $("button.btn-ink", f); btn.disabled = true;
+      try {
+        const r = await api("/api/me/payouts", { method: "POST", json: { ...v, iban: cleanIban(v.iban), accept: true } });
+        toast(t(r.ready ? "po.done" : (r.needs || []).includes("document") ? "po.document.t" : "po.verifying.t"));
+        await refreshMe(); reload();
+      } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
+    };
+  }
+  $$(".doc-side input", el).forEach((inp) => inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return;
+    const lab = inp.closest(".doc-side"); lab.classList.add("busy");
+    try {
+      const blob = await shrink(file, 2200);
+      await api(`/api/me/payouts/document?side=${lab.dataset.side}`, { method: "POST", blob });
+      lab.classList.remove("busy"); lab.classList.add("done"); $("span", lab).textContent = t("po.doc.sent");
+      if ($$(".doc-side.done", el).length === 2) { toast(t("po.doc.thanks")); setTimeout(reload, 900); }
+    } catch (err) { lab.classList.remove("busy"); toast(errText(err), "err"); }
+  });
+  const ib = $("#po-iban", el), ibf = $("#po-iban-f", el);
+  if (ib && ibf) {
+    ib.onclick = () => { ibf.hidden = false; ib.hidden = true; ibf.iban.focus(); };
+    $("#po-iban-x", el).onclick = () => { ibf.hidden = true; ib.hidden = false; };
+    ibf.iban.addEventListener("blur", () => { if (ibf.iban.value) ibf.iban.value = groupIban(ibf.iban.value); });
+    ibf.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!ibanOk(ibf.iban.value)) { toast(t("err.bad_iban"), "err"); return; }
+      try { await api("/api/me/payouts/iban", { method: "PUT", json: { iban: cleanIban(ibf.iban.value) } }); toast(t("po.iban.done")); reload(); }
+      catch (err) { toast(errText(err), "err"); }
+    };
+  }
+}
+
 async function pageSpace(q) {
   if (!S.me) { location.hash = "#/connexion?next=/espace"; return; }
   const tab = TABS.some(([k]) => k === q.get("tab")) ? q.get("tab") : "overview";
@@ -884,11 +962,11 @@ async function pageSpace(q) {
     const soon = rows.filter((b) => b.status === "accepted").reduce((s, b) => s + b.total, 0);
     const byMonth = {};
     rows.filter((b) => b.status === "completed").forEach((b) => { const m = b.end_day.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + b.total; });
-    const poState = !po.enabled ? "off" : po.ready ? "ready" : po.account ? "pending" : "none";
-    const poPanel = poState === "ready" ? "" : `<section class="panel payouts payouts-${poState}"><div class="panel-head">${icon(poState === "off" ? "euro" : "piggy")}<div>
-        <h2>${t("po." + poState + ".t")}</h2><p>${t("po." + poState + ".d", { p: po.fee_percent || 0 })}</p></div></div>
-        ${poState === "none" ? `<button class="btn btn-ink" id="po-go">${t("po.start")}</button>` : poState === "pending" ? `<button class="btn btn-ink" id="po-go">${t("po.finish")}</button>` : ""}
-      </section>`;
+    const needs = po.needs || [];
+    const poState = !po.enabled ? "off" : po.ready ? "ready" : (!po.account || needs.includes("identity") || needs.includes("iban")) ? "form" : needs.includes("document") ? "document" : "verifying";
+    const poPanel = poState === "ready" ? "" : poState === "form" ? payoutForm(po) : poState === "document" ? docPanel()
+      : `<section class="panel payouts payouts-${poState}"><div class="panel-head">${icon(poState === "off" ? "euro" : "clock")}<div>
+        <h2>${t("po." + poState + ".t")}</h2><p>${t("po." + poState + ".d", { p: po.fee_percent || 0 })}</p></div></div></section>`;
     const canOut = w && w.available >= (w.min_payout || 100);
     const MOVE_IC = { earned: "plus", refund: "left", spent: "bag", payout: "bank" };
     const walPanel = w && w.ready ? `<section class="panel wallet">
@@ -898,7 +976,9 @@ async function pageSpace(q) {
         <p class="wal-lead">${t("wal.lead")}</p>
         ${canOut ? `<button class="btn btn-sun btn-lg wide" id="wal-out">${icon("bank")}${t("wal.payout", { a: money(w.available) })}</button>` : `<p class="wal-empty">${t("wal.empty")}</p>`}
         <p class="small muted wal-tip">${icon("bag")}${t("wal.spend")}</p>
-        <div class="wal-foot"><span class="small muted">${icon("check")}${t("po.ready.d")}</span><button class="btn btn-ghost btn-sm" id="po-dash">${t("po.dashboard")} ${icon("arrow")}</button></div>
+        <div class="wal-foot"><span class="small muted">${icon("bank")}${po.bank ? t("po.bank", { l: esc(po.bank.last4) }) : t("po.ready.d")}</span><button class="btn btn-ghost btn-sm" id="po-iban">${icon("edit")}${t("po.iban.change")}</button></div>
+        <form class="form po-iban" id="po-iban-f" hidden>${field(t("po.iban.new"), `<input name="iban" required autocomplete="off" spellcheck="false" placeholder="BE68 5390 0754 7034">`, t("po.iban.help"))}
+          <div class="row-btns"><button class="btn btn-ink btn-sm">${t("po.iban.save")}</button><button type="button" class="btn btn-ghost btn-sm" id="po-iban-x">${t("po.cancel")}</button></div></form>
       </section>
       <section class="panel"><h2>${t("wal.history")}</h2>${w.moves.length ? `<ul class="moves">${w.moves.map((m) => `<li class="mv mv-${m.kind}">
           <span class="mv-ic">${icon(MOVE_IC[m.kind])}</span>
@@ -908,9 +988,8 @@ async function pageSpace(q) {
       ${Object.keys(byMonth).length ? `<section class="panel"><h2>${t("earn.by_month")}</h2><ul class="months">${Object.entries(byMonth).sort().reverse().map(([m, v]) => `<li><span>${monthFmt(m + "-01")}</span><span class="bar" style="--w:${Math.round(v / Math.max(...Object.values(byMonth)) * 100)}%"></span><b>${money(v)}</b></li>`).join("")}</ul></section>` : ""}
       <section class="panel"><h2>${t("earn.detail")}</h2>${rows.length ? `<table class="tbl"><thead><tr><th>${t("earn.item")}</th><th>${t("earn.dates")}</th><th>${t("earn.renter")}</th><th>${t("earn.status")}</th><th class="num">${t("earn.amount")}</th></tr></thead><tbody>${rows.map((b) => `<tr><td><a href="#/reservation/${b.id}">${esc(b.item_title)}</a></td><td>${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}</td><td>${esc(b.renter_name)}</td><td><span class="tags">${statusPill(b.status)}${payPill(b)}</span></td><td class="num">${money(b.total)}</td></tr>`).join("")}</tbody></table>` : hint(t("earn.none"), "moving", `<a class="more-link" href="#/espace/objet/nouveau">${t("dash.add")} ${icon("arrow")}</a>`)}</section>
       <p class="small muted">${t("earn.note")}${w && w.ready ? " " + t("wal.note") : ""}</p>`;
-    const go = $("#po-go", el), pd = $("#po-dash", el), out = $("#wal-out", el);
-    if (go) go.onclick = async () => { go.disabled = true; try { const x = await api("/api/me/payouts", { method: "POST" }); location.href = x.url; } catch (e) { toast(errText(e), "err"); go.disabled = false; } };
-    if (pd) pd.onclick = async () => { pd.disabled = true; try { const x = await api("/api/me/payouts/dashboard", { method: "POST" }); window.open(x.url, "_blank", "noopener"); } catch (e) { toast(errText(e), "err"); } pd.disabled = false; };
+    const out = $("#wal-out", el);
+    wirePayouts(el, reload);
     if (out) out.onclick = async () => {
       if (!confirm(t("wal.payout.confirm", { a: money(w.available) }))) return;
       out.disabled = true;

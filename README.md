@@ -60,8 +60,12 @@ Comme pour une trottinette partagée :
 ## Paiement en ligne (Stripe, Bancontact et carte)
 
 Fonctionnement :
-- Le propriétaire active ses paiements en ligne depuis Mon espace → Cagnotte (compte Stripe Express,
-  identité et IBAN saisis chez Stripe, jamais chez Lokalo).
+- Le propriétaire active ses paiements en ligne depuis Mon espace → Cagnotte, comme sur Vinted :
+  un formulaire dans Lokalo (nom, date de naissance, adresse, téléphone, IBAN vérifié par sa clé),
+  sans compte Stripe à créer ni site à quitter. Lokalo crée pour lui un compte Stripe « contrôlé »
+  (`controller` : pas de tableau de bord Stripe, Lokalo recueille les infos demandées par la loi).
+  Si la vérification l'exige, Lokalo demande ensuite une photo recto verso de la carte d'identité,
+  envoyée directement à Stripe (`/v1/files`). L'IBAN se modifie depuis la cagnotte.
 - Dès que ses virements sont actifs, ses objets se paient en ligne. Avant, en main propre.
 - Réservation confirmée → la personne qui loue a 24 h pour payer (3 h si la location
   commence aujourd'hui ou demain). Sans paiement, les dates se libèrent toutes seules.
@@ -75,7 +79,7 @@ Fonctionnement :
   garde pas cet argent, ce qui évite d'avoir à être un établissement de paiement. Ensuite :
   - « Virer sur mon compte » envoie tout le disponible vers son IBAN (virement Stripe) ;
   - « Payer avec ma cagnotte » règle une location : Lokalo prélève le montant sur son compte
-    Stripe (« account debit », possible pour les comptes Express de l'Espace économique européen),
+    Stripe (« account debit », possible pour les comptes connectés de l'Espace économique européen),
     puis la suite est la même qu'un paiement par carte. Annulation : l'argent revient dans la cagnotte.
   - Stripe limite la durée pendant laquelle un solde peut rester sans virement : au-delà, il
     le vire d'office. Vérifier la durée exacte pour la Belgique dans le tableau de bord Stripe.
@@ -93,7 +97,7 @@ Fonctionnement :
   - Bancontact ne permet pas de bloquer un montant : la caution passe toujours par carte.
 
 Mise en route (compte Stripe belge) :
-1. Créer le compte sur stripe.com, activer **Connect** (comptes Express) et le moyen de
+1. Créer le compte sur stripe.com, activer **Connect** (plateforme / place de marché) et le moyen de
    paiement **Bancontact** (Paramètres → Moyens de paiement).
 2. Commencer en mode test, avec les clés `sk_test_…`.
 3. Dans Développeurs → Webhooks, ajouter l'adresse `https://<ton-site>/api/stripe/webhook`
@@ -149,7 +153,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 162 vérifications (inscription aux virements, paiement
+Le test complet passe alors à 175 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)

@@ -902,3 +902,18 @@ details.chk-panel > summary::-webkit-details-marker { display: none; }
 details.chk-panel > summary > span { display: flex; gap: 10px; align-items: center; }
 details.chk-panel[open] > summary { margin-bottom: 10px; }
 details.chk-panel[open] > summary > .ic { transform: rotate(180deg); }
+
+/* Inscription aux paiements, dans Lokalo */
+.payouts-form .panel-head > .ic, .payouts-document .panel-head > .ic { background: var(--sun); }
+.payouts-verifying .panel-head > .ic { background: var(--sky, #bfe3ff); }
+.po-form { gap: 12px; }
+.check-line { display: flex; gap: 10px; align-items: flex-start; font-size: .92rem; line-height: 1.4; cursor: pointer; }
+.check-line input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--ink); flex: none; }
+.check-line a { text-decoration: underline; }
+.po-why { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 0; }
+.po-why .ic { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.doc-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 420px; margin: 6px 0 10px; }
+.doc-side { aspect-ratio: 1.58; }
+.doc-side.busy { opacity: .6; pointer-events: none; }
+.doc-side.done { background: var(--green); border-style: solid; pointer-events: none; }
+.po-iban { margin-top: 12px; padding-top: 12px; border-top: 2px dashed var(--line, #ddd); }

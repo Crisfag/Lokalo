@@ -12,15 +12,53 @@ const idem = {};
 let n = 0;
 const id = (p) => `${p}_mock${(++n).toString(36)}${Date.now().toString(36)}`;
 
+// Compte « contrôlé » par Lokalo : on recalcule ce que Stripe demanderait encore.
+// Un nom de famille contenant « doc » simule une vérification par pièce d'identité.
+function applyAccount(a, p) {
+  const ind = (a.individual ||= { verification: { document: {} } });
+  for (const [k, v] of Object.entries(p)) {
+    const f = /^individual\[(\w+)\](?:\[(\w+)\])?(?:\[(\w+)\])?$/.exec(k);
+    if (!f) continue;
+    if (f[1] === "verification" && f[3]) ind.verification.document[f[3]] = v;
+    else if (f[2]) (ind[f[1]] ||= {})[f[2]] = v;
+    else ind[f[1]] = v;
+  }
+  if (p["external_account[account_number]"]) addBank(a, p["external_account[account_number]"]);
+  refresh(a);
+}
+function addBank(a, iban) {
+  a.external_accounts ||= { object: "list", data: [] };
+  a.external_accounts.data.push({ id: id("ba"), object: "bank_account", last4: iban.slice(-4), country: iban.slice(0, 2), currency: "eur" });
+}
+function refresh(a) {
+  const ind = a.individual || {}, due = [];
+  if (!ind.first_name || !ind.last_name) due.push("individual.first_name");
+  if (!ind.dob || !ind.dob.year) due.push("individual.dob.day");
+  if (!ind.address || !ind.address.line1) due.push("individual.address.line1");
+  if (!a.external_accounts || !a.external_accounts.data.length) due.push("external_account");
+  if (/doc/i.test(ind.last_name || "") && !(ind.verification && ind.verification.document.front)) due.push("individual.verification.document");
+  a.requirements = { currently_due: due, past_due: [], eventually_due: due };
+  const ready = !due.length;
+  Object.assign(a, { payouts_enabled: ready, details_submitted: ready, capabilities: { transfers: ready ? "active" : "inactive" } });
+}
+
 function send(res, status, body) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
 }
 
 http.createServer(async (req, res) => {
-  let raw = "";
-  for await (const c of req) raw += c;
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
   const url = new URL(req.url, "http://x");
+  // Envoi de fichier (pièce d'identité) : multipart, on ne garde que la taille.
+  if (url.pathname === "/v1/files") {
+    if (!/^Bearer sk_/.test(req.headers.authorization || "")) return send(res, 401, { error: { message: "No API key" } });
+    const size = Buffer.concat(chunks).length;
+    calls.push({ method: "POST", path: "/v1/files", params: { size }, account: req.headers["stripe-account"] || null });
+    return send(res, 200, { id: id("file"), object: "file", purpose: "identity_document", size });
+  }
+  const raw = Buffer.concat(chunks).toString();
   const p = Object.fromEntries(new URLSearchParams(raw));
   if (url.pathname === "/_calls") return send(res, 200, calls);
   if (!/^Bearer sk_/.test(req.headers.authorization || "")) return send(res, 401, { error: { message: "No API key" } });
@@ -32,7 +70,10 @@ http.createServer(async (req, res) => {
   const m = url.pathname.split("/").filter(Boolean); // ["v1", ...]
 
   if (req.method === "POST" && url.pathname === "/v1/accounts") {
-    const a = { id: id("acct"), object: "account", email: p.email, country: p.country, payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" } };
+    const a = { id: id("acct"), object: "account", email: p.email, country: p.country, payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" },
+      controller: p["controller[stripe_dashboard][type]"] ? { stripe_dashboard: { type: p["controller[stripe_dashboard][type]"] }, requirement_collection: p["controller[requirement_collection]"] } : undefined };
+    if (p["tos_acceptance[date]"]) a.tos_acceptance = { date: Number(p["tos_acceptance[date]"]), ip: p["tos_acceptance[ip]"] };
+    applyAccount(a, p);
     store.accounts[a.id] = a; return ok(a);
   }
   if (url.pathname === "/v1/balance") { const b = bal(acct); return ok({ object: "balance", available: [{ amount: b.available, currency: "eur" }], pending: [{ amount: b.pending, currency: "eur" }] }); }
@@ -48,7 +89,15 @@ http.createServer(async (req, res) => {
     b.available -= amount; return ok({ id: id("py"), object: "charge", amount, source: { id: p.source } });
   }
   if (m[1] === "accounts" && m[2] && !m[3] && req.method === "POST") {
-    const a = store.accounts[m[2]]; a.settings = { payouts: { schedule: { interval: p["settings[payouts][schedule][interval]"] } } }; return ok(a);
+    const a = store.accounts[m[2]];
+    if (p["settings[payouts][schedule][interval]"]) a.settings = { payouts: { schedule: { interval: p["settings[payouts][schedule][interval]"] } } };
+    applyAccount(a, p); return ok(a);
+  }
+  if (m[1] === "accounts" && m[3] === "external_accounts" && req.method === "POST") {
+    const a = store.accounts[m[2]]; addBank(a, p["external_account[account_number]"]); refresh(a); return ok(a.external_accounts.data.at(-1));
+  }
+  if (m[1] === "accounts" && m[3] === "external_accounts" && req.method === "DELETE") {
+    const a = store.accounts[m[2]]; a.external_accounts.data = a.external_accounts.data.filter((b) => b.id !== m[4]); refresh(a); return ok({ id: m[4], deleted: true });
   }
   if (m[1] === "accounts" && m[2] && req.method === "GET") {
     const a = store.accounts[m[2]]; return a ? ok(a) : send(res, 404, { error: { message: "No such account" } });

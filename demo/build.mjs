@@ -30,7 +30,6 @@ let app = readFileSync(join(root, "public", "app.js"), "utf8");
 const patch = (from, to) => { if (!app.includes(from)) throw new Error("introuvable dans app.js : " + from.slice(0, 60)); app = app.replace(from, to); };
 patch("const photoUrl = (k) => `/photos/${k}`;", "const photoUrl = (k) => window.__demoPhoto(k);");
 patch(`    else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);`, `    else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);\n    else if (p[0] === "demo-stripe") await window.__demoStripePage(app, p, q);`);
-patch(`window.open(x.url, "_blank", "noopener");`, `location.href = x.url;`);
 patch(`refreshMe().then(route);`, `window.__lk = { t, money, icon, toast, api, S, route, refreshMe, header, esc };\nrefreshMe().then(route);`);
 writeFileSync(join(out, "app.js"), app);
 for (const f of ["app.css", "art.js", "i18n.js"]) copyFileSync(join(root, "public", f), join(out, f));

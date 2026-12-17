@@ -126,13 +126,44 @@ let ST = { n: 0, accounts: {}, links: {}, sessions: {}, intents: {}, customers: 
 // Cagnotte : solde de chaque compte (dans la démo, les gains sont disponibles tout de suite).
 const bal = (a) => ((ST.balances ||= {})[a] ||= { available: 0, pending: 0 });
 const sid = (p) => `${p}_demo${(++ST.n).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+// Comptes « contrôlés » par Lokalo : identité + IBAN saisis dans le site.
+// Un nom de famille contenant « doc » simule la demande d'une pièce d'identité.
+function applyAccount(a, p) {
+  const ind = (a.individual ||= { verification: { document: {} } });
+  for (const [k, v] of Object.entries(p)) {
+    const f = /^individual\[(\w+)\](?:\[(\w+)\])?(?:\[(\w+)\])?$/.exec(k);
+    if (!f) continue;
+    if (f[1] === "verification" && f[3]) ind.verification.document[f[3]] = v;
+    else if (f[2]) (ind[f[1]] ||= {})[f[2]] = v;
+    else ind[f[1]] = v;
+  }
+  if (p["external_account[account_number]"]) addBank(a, p["external_account[account_number]"]);
+  if (p["settings[payouts][schedule][interval]"]) a.settings = { payouts: { schedule: { interval: p["settings[payouts][schedule][interval]"] } } };
+  refreshAcct(a);
+}
+function addBank(a, iban) {
+  a.external_accounts ||= { object: "list", data: [] };
+  a.external_accounts.data.push({ id: sid("ba"), object: "bank_account", last4: iban.slice(-4), country: iban.slice(0, 2), currency: "eur" });
+}
+function refreshAcct(a) {
+  const ind = a.individual || {}, due = [];
+  if (!ind.first_name || !ind.last_name) due.push("individual.first_name");
+  if (!ind.dob || !ind.dob.year) due.push("individual.dob.day");
+  if (!ind.address || !ind.address.line1) due.push("individual.address.line1");
+  if (!a.external_accounts || !a.external_accounts.data.length) due.push("external_account");
+  if (/doc/i.test(ind.last_name || "") && !(ind.verification && ind.verification.document.front)) due.push("individual.verification.document");
+  a.requirements = { currently_due: due, past_due: [], eventually_due: due };
+  const ready = !due.length;
+  Object.assign(a, { payouts_enabled: ready, details_submitted: ready, capabilities: { transfers: ready ? "active" : "inactive" } });
+}
 function stripeApi(method, path, p, idemKey, acct) {
   const key = idemKey && `${method} ${path} ${idemKey}`;
   if (key && ST.idem[key]) return [200, ST.idem[key]];
   const ok = (b) => { if (key) ST.idem[key] = b; dirty(); return [200, b]; };
   const nf = (what) => [404, { error: { message: `No such ${what}` } }];
   const m = path.split("/").filter(Boolean);
-  if (method === "POST" && path === "/v1/accounts") { const a = { id: sid("acct"), object: "account", email: p.email, payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" } }; ST.accounts[a.id] = a; return ok(a); }
+  if (method === "POST" && path === "/v1/accounts") { const a = { id: sid("acct"), object: "account", email: p.email, payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" } }; applyAccount(a, p); ST.accounts[a.id] = a; return ok(a); }
+  if (path === "/v1/files") return ok({ id: sid("file"), object: "file", purpose: "identity_document" });
   if (path === "/v1/balance") { const b = bal(acct); return ok({ object: "balance", available: [{ amount: b.available, currency: "eur" }], pending: [{ amount: b.pending, currency: "eur" }] }); }
   if (path === "/v1/payouts") {
     const b = bal(acct), amount = Number(p.amount);
@@ -145,7 +176,12 @@ function stripeApi(method, path, p, idemKey, acct) {
     if (amount > b.available) return [400, { error: { code: "balance_insufficient", message: "Insufficient funds" } }];
     b.available -= amount; return ok({ id: sid("py"), object: "charge", amount, source: { id: p.source } });
   }
-  if (method === "POST" && m[1] === "accounts" && m[2] && !m[3]) { const a = ST.accounts[m[2]]; if (!a) return nf("account"); a.settings = { payouts: { schedule: { interval: "manual" } } }; return ok(a); }
+  if (method === "POST" && m[1] === "accounts" && m[2] && !m[3]) { const a = ST.accounts[m[2]]; if (!a) return nf("account"); applyAccount(a, p); return ok(a); }
+  if (m[1] === "accounts" && m[3] === "external_accounts") {
+    const a = ST.accounts[m[2]]; if (!a) return nf("account");
+    if (method === "POST") { addBank(a, p["external_account[account_number]"]); refreshAcct(a); return ok(a.external_accounts.data.at(-1)); }
+    a.external_accounts.data = a.external_accounts.data.filter((b) => b.id !== m[4]); refreshAcct(a); return ok({ id: m[4], deleted: true });
+  }
   if (m[1] === "accounts" && m[3] === "login_links") return ok({ object: "login_link", url: `#/demo-stripe/virements/${m[2]}` });
   if (m[1] === "accounts" && m[2]) return ST.accounts[m[2]] ? ok(ST.accounts[m[2]]) : nf("account");
   if (path === "/v1/account_links") { ST.links[p.account] = p.return_url; return ok({ object: "account_link", url: `#/demo-stripe/inscription/${p.account}` }); }
@@ -211,7 +247,7 @@ window.fetch = async (input, init = {}) => {
   const raw = typeof input === "string" ? input : input.url;
   const url = new URL(raw, ORIGIN + "/");
   if (url.origin === STRIPE) {
-    const body = init.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : Object.fromEntries(url.searchParams);
+    const body = typeof init.body === "string" ? Object.fromEntries(new URLSearchParams(init.body)) : init.body ? {} : Object.fromEntries(url.searchParams);
     const h = new Headers(init.headers || {});
     const [status, data] = stripeApi((init.method || "GET").toUpperCase(), url.pathname, body, h.get("idempotency-key"), h.get("stripe-account"));
     return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -275,11 +311,11 @@ const PW = "demo1234";
 async function seed() {
   const T = today();
   const people = {
-    anne: { email: "anne@demo.lokalo.be", name: "Anne Dubois", city: "Namur", postal_code: "5000", phone: "0470 12 34 56", bio: "Jardinière du dimanche, je prête volontiers ce qui dort dans mon garage.", lang: "fr", online: true },
+    anne: { email: "anne@demo.lokalo.be", name: "Anne Dubois", city: "Namur", postal_code: "5000", phone: "0470 12 34 56", bio: "Jardinière du dimanche, je prête volontiers ce qui dort dans mon garage.", lang: "fr", online: true, iban: "BE43068999999501" },
     bert: { email: "bert@demo.lokalo.be", name: "Bert Peeters", city: "Gent", postal_code: "9000", phone: "0486 22 11 00", bio: "Klusser in hart en nieren.", lang: "nl" },
-    chloe: { email: "chloe@demo.lokalo.be", name: "Chloé Martin", city: "Ixelles", postal_code: "1050", phone: "0477 55 66 77", bio: "Photographe le week-end, maman en semaine.", lang: "fr", online: true },
-    dina: { email: "dina@demo.lokalo.be", name: "Dina Lambert", city: "Liège", postal_code: "4000", phone: "0499 11 22 33", bio: "Bricoleuse, tout mon outillage est entretenu.", lang: "fr", online: true },
-    eric: { email: "eric@demo.lokalo.be", name: "Éric Renard", city: "Liège", postal_code: "4020", phone: "0468 40 50 60", bio: "", lang: "fr", online: true },
+    chloe: { email: "chloe@demo.lokalo.be", name: "Chloé Martin", city: "Ixelles", postal_code: "1050", phone: "0477 55 66 77", bio: "Photographe le week-end, maman en semaine.", lang: "fr", online: true, iban: "BE68539007547034" },
+    dina: { email: "dina@demo.lokalo.be", name: "Dina Lambert", city: "Liège", postal_code: "4000", phone: "0499 11 22 33", bio: "Bricoleuse, tout mon outillage est entretenu.", lang: "fr", online: true, iban: "BE71096123456769" },
+    eric: { email: "eric@demo.lokalo.be", name: "Éric Renard", city: "Liège", postal_code: "4020", phone: "0468 40 50 60", bio: "", lang: "fr", online: true, iban: "BE62510007547061" },
     sofie: { email: "sofie@demo.lokalo.be", name: "Sofie Janssens", city: "Antwerpen", postal_code: "2000", phone: "0472 98 76 54", bio: "Altijd op avontuur.", lang: "nl" },
     marc: { email: "marc@demo.lokalo.be", name: "Marc Lefèvre", city: "Charleroi", postal_code: "6000", phone: "0495 30 20 10", bio: "", lang: "fr" },
   };
@@ -289,10 +325,8 @@ async function seed() {
     await C[k]("/api/auth/signup", { json: { email: u.email, password: PW, name: u.name, city: u.city, postal_code: u.postal_code, lang: u.lang } });
     await C[k]("/api/me", { method: "PUT", json: { name: u.name, city: u.city, postal_code: u.postal_code, phone: u.phone, bio: u.bio, lang: u.lang } });
     if (u.online) {
-      await C[k]("/api/me/payouts", { json: {} });
-      const acct = Object.values(ST.accounts).find((a) => a.email === u.email);
-      Object.assign(acct, { payouts_enabled: true, details_submitted: true, capabilities: { transfers: "active" } });
-      await webhook("account.updated", acct);
+      const [first, ...last] = u.name.split(" ");
+      await C[k]("/api/me/payouts", { json: { first_name: first, last_name: last.join(" "), dob: "1986-05-14", line1: "Rue de la Station 8", postal_code: u.postal_code, city: u.city, phone: u.phone, iban: u.iban, accept: true } });
     }
   }
   const items = [
