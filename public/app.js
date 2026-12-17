@@ -1085,15 +1085,15 @@ async function pageEdit(id, q = new URLSearchParams()) {
   // ----- Infos -----
   function drawInfos() {
     host.innerHTML = `<div class="edit-layout">
-      <form class="panel form" id="ef">
+      <form class="panel form" id="ef" novalidate>
         <h2>${t("edit.what")}</h2>
         ${field(t("edit.f.category"), `<div class="cat-pick">${CATS.map((c) => `<label><input type="radio" name="category" value="${c}" ${it.category === c ? "checked" : ""} required><span style="--bg:${ILLO_BG[c]}">${illo(c)}<em>${t("cat." + c)}</em></span></label>`).join("")}</div>`)}
         ${field(t("edit.f.title"), `<input name="title" value="${esc(it.title)}" required maxlength="90" placeholder="${t("edit.f.title.ph")}">`)}
         ${field(t("edit.f.description"), `<textarea name="description" rows="5" maxlength="3000" placeholder="${t("edit.f.description.ph")}">${esc(it.description)}</textarea>`)}
         <h2>${t("edit.price")}</h2>
         <div class="row3">
-          ${field(t("edit.f.price"), `<div class="input-suffix"><input name="price_day" type="number" min="0" max="1000" step="0.5" value="${it.price_day / 100}" inputmode="decimal"><span>€</span></div>`, t("edit.f.price.help"))}
-          ${field(t("edit.f.deposit"), `<div class="input-suffix"><input name="deposit" type="number" min="0" max="5000" step="1" value="${it.deposit / 100}" inputmode="decimal"><span>€</span></div>`)}
+          ${field(t("edit.f.price"), `<div class="input-suffix"><input name="price_day" type="number" min="0" max="1000" step="any" value="${it.price_day / 100}" inputmode="decimal"><span>€</span></div>`, t("edit.f.price.help"))}
+          ${field(t("edit.f.deposit"), `<div class="input-suffix"><input name="deposit" type="number" min="0" max="5000" step="any" value="${it.deposit / 100}" inputmode="decimal"><span>€</span></div>`)}
           ${field(t("edit.f.min"), `<input name="min_days" type="number" min="1" max="30" value="${it.min_days}" inputmode="numeric">`)}
         </div>
         ${po.enabled ? `<label class="toggle ${po.ready ? "" : "toggle-off"}"><input type="checkbox" name="deposit_hold" ${it.deposit_hold ? "checked" : ""} ${po.ready ? "" : "disabled"}><span class="toggle-ui" aria-hidden="true"></span><span><b>${t("edit.f.dephold")}</b><small>${t("edit.f.dephold.help")}${po.ready ? "" : ` <a href="#/espace?tab=earnings">${t("edit.f.dephold.need")}</a>`}</small></span></label>` : ""}
@@ -1115,7 +1115,28 @@ async function pageEdit(id, q = new URLSearchParams()) {
     const f = $("#ef"); wireCity(f);
     f.onsubmit = async (e) => {
       e.preventDefault();
-      if (!f.category.value) { toast(t("edit.need_cat"), "err"); return; }
+      // Vérification à la main : Safari sur iPhone bloque l'envoi sans rien dire quand un champ est invalide.
+      $$(".field.bad", f).forEach((x) => x.classList.remove("bad"));
+      const num = (n) => { const x = f.elements[n]; x.value = String(x.value).replace(",", "."); return x; };
+      const checks = [
+        [!f.category.value, $(".cat-pick", f), "edit.need_cat"],
+        [f.title.value.trim().length < 3, f.title, "err.title_required"],
+        [!(Number(num("price_day").value) >= 0 && Number(f.price_day.value) <= 1000) || f.price_day.value === "", f.price_day, "edit.need_price"],
+        [!(Number(num("deposit").value || 0) >= 0 && Number(f.deposit.value || 0) <= 5000), f.deposit, "edit.need_deposit"],
+        [!(Number(f.min_days.value) >= 1 && Number(f.min_days.value) <= 30), f.min_days, "edit.need_min"],
+        [!f.city.value.trim(), f.city, "err.city_required"],
+        [!/^[1-9][0-9]{3}$/.test(f.postal_code.value.trim()), f.postal_code, "err.bad_postal_code"],
+      ];
+      const bad = checks.find(([ko]) => ko);
+      if (bad) {
+        const [, el, key] = bad;
+        const box = el.closest(".field") || el;
+        box.classList.add("bad");
+        box.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (el.focus && el.tagName === "INPUT") setTimeout(() => el.focus({ preventScroll: true }), 350);
+        toast(t(key), "err");
+        return;
+      }
       const v = formData(f); v.status = v.status ? "active" : "paused";
       const btn = f.querySelector(".form-foot .btn-ink"); btn.disabled = true;
       try {
