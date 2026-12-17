@@ -519,7 +519,7 @@ appEl.innerHTML = `<div class="demo-load"><span class="demo-logo">lokalo</span><
 const ready = boot();
 ready.then(() => {
   const load = (src) => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); });
-  return load("art.js").then(() => load("i18n.js")).then(() => load("app.js"));
+  return load("art.js").then(() => load("i18n.js")).then(() => load("legal.js")).then(() => load("app.js"));
 }).then(() => bar()).catch((e) => {
   console.error(e);
   appEl.innerHTML = `<div class="demo-load"><span class="demo-logo">lokalo</span><p>La démo n'a pas pu démarrer dans ce navigateur. Essaie de recharger la page.</p></div>`;

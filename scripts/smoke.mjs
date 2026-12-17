@@ -241,6 +241,7 @@ else {
   check((await dina("/api/notifications")).data.notifications.some((x) => x.kind === "paid"), "Dina prévenue du paiement");
   check((await eric(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} })).status === 400, "pas de double paiement");
   await pickupCheck(eric, k1.data.id);
+  check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "cancel" } })).data.error === "picked_up", "plus d'annulation après la remise de l'objet");
   check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
   await new Promise((r) => setTimeout(r, 400));
   const tr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === k1.data.id);

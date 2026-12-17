@@ -158,6 +158,12 @@ export async function uploadAvatar(request, env) {
   const key = `avatars/${u.id}/${uid(8)}.${ext}`;
   await env.PHOTOS.put(key, buf, { httpMetadata: { contentType: type } });
   if (u.avatar) await env.PHOTOS.delete(u.avatar);
+  // Photos d'état des lieux des locations de ce membre (privées, supprimées avec les locations).
+  const bks = (await env.DB.prepare("SELECT id FROM bookings WHERE owner_id = ?1 OR renter_id = ?1").bind(u.id).all()).results;
+  for (const bk of bks) {
+    const list = await env.PHOTOS.list({ prefix: `checks/${bk.id}/` });
+    for (const o of list.objects) await env.PHOTOS.delete(o.key);
+  }
   await env.DB.prepare("UPDATE users SET avatar = ? WHERE id = ?").bind(key, u.id).run();
   return json({ avatar: key });
 }
@@ -183,6 +189,12 @@ export async function deleteAccount(request, env) {
   const items = (await env.DB.prepare("SELECT photos FROM items WHERE owner_id = ?").bind(u.id).all()).results;
   for (const it of items) for (const k of JSON.parse(it.photos || "[]")) await env.PHOTOS.delete(k);
   if (u.avatar) await env.PHOTOS.delete(u.avatar);
+  // Photos d'état des lieux des locations de ce membre (privées, supprimées avec les locations).
+  const bks = (await env.DB.prepare("SELECT id FROM bookings WHERE owner_id = ?1 OR renter_id = ?1").bind(u.id).all()).results;
+  for (const bk of bks) {
+    const list = await env.PHOTOS.list({ prefix: `checks/${bk.id}/` });
+    for (const o of list.objects) await env.PHOTOS.delete(o.key);
+  }
   await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id).run();
   return json({ ok: true }, 200, { "set-cookie": cookie("", 0) });
 }

@@ -32,14 +32,16 @@ patch("const photoUrl = (k) => `/photos/${k}`;", "const photoUrl = (k) => window
 patch(`    else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);`, `    else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);\n    else if (p[0] === "demo-stripe") await window.__demoStripePage(app, p, q);`);
 patch(`refreshMe().then(route);`, `window.__lk = { t, money, icon, toast, api, S, route, refreshMe, header, esc };\nrefreshMe().then(route);`);
 writeFileSync(join(out, "app.js"), app);
-for (const f of ["app.css", "art.js", "i18n.js"]) copyFileSync(join(root, "public", f), join(out, f));
+for (const f of ["app.css", "art.js", "i18n.js", "legal.js"]) copyFileSync(join(root, "public", f), join(out, f));
 copyFileSync(join(root, "demo", "demo.css"), join(out, "demo.css"));
 copyFileSync(require.resolve("sql.js/dist/sql-asm-memory-growth.js"), join(out, "sql.js"));
+mkdirSync(join(out, "fonts"), { recursive: true });
+for (const f of readdirSync(join(root, "public", "fonts"))) copyFileSync(join(root, "public", "fonts", f), join(out, "fonts", f));
 for (const f of readdirSync(join(root, "demo", "photos"))) copyFileSync(join(root, "demo", "photos", f), join(out, "demo-photos", f));
 
 let html = readFileSync(join(root, "public", "index.html"), "utf8");
-html = html.replace('href="/app.css">', 'href="app.css">\n<link rel="stylesheet" href="demo.css">')
-  .replace(/<script src="\/art\.js"><\/script>\s*<script src="\/i18n\.js"><\/script>\s*<script src="\/app\.js"><\/script>/, '<script src="sql.js"></script>\n<script src="demo.js"></script>')
+html = html.replace('href="/fonts/fonts.css"', 'href="fonts/fonts.css"').replace('href="/app.css">', 'href="app.css">\n<link rel="stylesheet" href="demo.css">')
+  .replace(/<script src="\/art\.js"><\/script>\s*<script src="\/i18n\.js"><\/script>\s*<script src="\/legal\.js"><\/script>\s*<script src="\/app\.js"><\/script>/, '<script src="sql.js"></script>\n<script src="demo.js"></script>')
   .replace("<title>Lokalo · location de matériel entre voisins</title>", '<title>Lokalo, démo</title>\n<meta name="claude:search" content="Démo cliquable de Lokalo, une plateforme belge de location de matériel entre particuliers. On y cherche, réserve et paie du matériel, on publie des annonces et on gère son espace, avec des données fictives et des paiements simulés. Site jaune et noir, illustrations façon bande dessinée.">')
   .replace(", viewport-fit=cover", "");
 if (!html.includes("demo.js")) throw new Error("scripts non remplacés dans index.html");

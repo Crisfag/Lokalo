@@ -185,7 +185,8 @@ function header() {
   $("#ftr").innerHTML = `<div class="wrap foot">
     <div class="foot-brand">${logo()}<p>${t("footer.tag")}</p></div>
     <nav class="foot-col" aria-label="Lokalo"><b>Lokalo</b><a href="#/explorer">${t("nav.explore")}</a><a href="#/bons-plans">${t("nav.deals")}</a><a href="#/espace/objet/nouveau">${t("nav.lend")}</a></nav>
-    <nav class="foot-col" aria-label="${t("nav.help")}"><b>${t("nav.help")}</b><a href="#/aide">${t("help.title")}</a><a href="#/aide#confiance">${t("help.trust")}</a><a href="#/aide#frais">${t("help.fees")}</a></nav>
+    <nav class="foot-col" aria-label="${t("nav.help")}"><b>${t("nav.help")}</b><a href="#/aide">${t("help.title")}</a><a href="#/aide#confiance">${t("help.trust")}</a><a href="#/aide#frais">${t("help.fees")}</a><a href="#/legal/contact">${legalT().nav.contact}</a></nav>
+    <nav class="foot-col" aria-label="${legalT().title}"><b>${legalT().title}</b>${["conditions", "confidentialite", "annulation", "mentions", "donnees"].map((k) => `<a href="#/legal/${k}">${legalT().nav[k]}</a>`).join("")}</nav>
     <div class="foot-col"><b>${t("footer.lang")}</b><div class="langs">${["fr", "nl", "en"].map((l) => `<button type="button" data-lang="${l}" class="${l === S.lang ? "on" : ""}">${{ fr: "Français", nl: "Nederlands", en: "English" }[l]}</button>`).join("")}</div></div>
   </div><div class="wrap foot-bottom"><span>© ${new Date().getFullYear()} Lokalo</span><span>${t("footer.made")}</span></div>`;
   $$("[data-lang]").forEach((b) => b.onclick = () => setLang(b.dataset.lang));
@@ -496,6 +497,7 @@ async function pageItem(id, q) {
       <div class="item-tools">
         <button class="btn btn-ghost btn-sm" id="share">${icon("share")}<span>${t("item.share")}</span></button>
         <button class="btn btn-ghost btn-sm fav-text ${fav ? "on" : ""}" data-fav="${id}" aria-pressed="${fav}">${icon("heart")}<span>${t("item.save")}</span></button>
+        <a class="btn btn-ghost btn-sm report" href="${reportHref(it.title, location.href)}">${icon("help")}<span>${t("item.report")}</span></a>
       </div>
     </div>
     <p class="item-sub">${rating(o.rating, o.reviews)}<span class="dot-sep"></span>${icon("pin")}${esc(it.city)} (${esc(it.postal_code)}), ${t("prov." + it.province)}</p>
@@ -724,7 +726,7 @@ function pageAuth(mode, q) {
     <p class="err" id="aerr" role="alert"></p>
     <button class="btn btn-ink wide">${t(signup ? "auth.signup" : "auth.login")}</button>
     <p class="small center switch">${t(signup ? "auth.to_login" : "auth.to_signup")}</p>
-    ${signup ? `<p class="small muted center">${t("auth.terms")}</p>` : ""}
+    ${signup ? `<p class="small muted center">${t("auth.terms", { c: `<a href="#/legal/conditions">${t("auth.terms.c")}</a>`, p: `<a href="#/legal/confidentialite">${t("auth.terms.p")}</a>` })}</p>` : ""}
   </form>`, signup ? "garden" : "diy");
   const f = $("#af");
   $$(".switch a", f).forEach((a) => a.href += "?next=" + encodeURIComponent(next));
@@ -1286,7 +1288,7 @@ async function pageBooking(id, q) {
   const walOk = w && w.ready && w.available >= b.total + b.fee;
   const can = {
     accept: role === "owner" && b.status === "pending",
-    cancel: b.status === "accepted" || (b.status === "pending" && role === "renter"),
+    cancel: (b.status === "accepted" && !(d.checks || []).some((c) => c.kind === "pickup")) || (b.status === "pending" && role === "renter"),
     complete: b.status === "accepted" && b.start_day <= d.today && b.payment_status !== "due" && b.deposit_status !== "card_needed",
     review: b.status === "completed" && !d.my_review,
   };
@@ -1424,6 +1426,31 @@ function pageHelp() {
   if (h) setTimeout(() => document.getElementById(h)?.scrollIntoView({ block: "start" }), 50);
 }
 
+// ---------- Pages légales (contenu dans legal.js) ----------
+const legalT = () => LEGAL[S.lang] || LEGAL.fr;
+function reportHref(title, url) {
+  if (!COMPANY.email) return "#/legal/contact";
+  const subject = `${t("item.report")} : ${title}`;
+  return `mailto:${COMPANY.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(url + "\n\n" + t("item.report.body"))}`;
+}
+function legalFill(html) {
+  const L = legalT();
+  const v = (x) => x ? esc(x) : `<mark class="todo">[${L.todo}]</mark>`;
+  return html.replace(/\{(name|form|address|bce|vat|email)\}/g, (_, k) => k === "email" && COMPANY.email ? `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>` : v(COMPANY[k]))
+    .replace(/\{fee\}/g, String(S.fee ?? 7));
+}
+function pageLegal(slug) {
+  const L = legalT();
+  if (!LEGAL_PAGES.includes(slug)) slug = "conditions";
+  document.title = `${L.nav[slug]} · Lokalo`;
+  app.innerHTML = `<div class="wrap page legal">
+    <nav class="legal-nav" aria-label="${L.title}"><b>${L.title}</b>${LEGAL_PAGES.map((k) => `<a href="#/legal/${k}" class="${k === slug ? "on" : ""}" ${k === slug ? 'aria-current="page"' : ""}>${L.nav[k]}</a>`).join("")}</nav>
+    <article class="legal-doc"><h1>${L.nav[slug]}</h1><p class="small muted">${L.updated.replace("{d}", dayFmt(LEGAL_UPDATED, { day: "numeric", month: "long", year: "numeric" }))}</p>${legalFill(L[slug])}</article>
+  </div>`;
+  window.scrollTo(0, 0);
+  $(".legal-nav a.on")?.scrollIntoView({ block: "nearest", inline: "center" });
+}
+
 // ---------- Routeur ----------
 async function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("#")[0].split("?");
@@ -1446,6 +1473,7 @@ async function route() {
     else if (p[0] === "mot-de-passe-oublie") pageForgot();
     else if (p[0] === "nouveau-mot-de-passe") pageReset(q);
     else if (p[0] === "aide") pageHelp();
+    else if (p[0] === "legal") pageLegal(p[1]);
     else if (p[0] === "espace" && p[1] === "objet" && p[2]) await pageEdit(p[2]);
     else if (p[0] === "espace") await pageSpace(q);
     else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);

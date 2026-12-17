@@ -158,6 +158,8 @@ export async function action(request, env, id) {
   if (a === "cancel") {
     if (!["pending", "accepted"].includes(b.status)) fail(400, "not_allowed");
     if (b.status === "pending" && role !== "renter") fail(400, "not_allowed");
+    // Objet remis (état des lieux de remise fait) : l'annulation n'est plus possible.
+    if (await env.DB.prepare("SELECT 1 FROM condition_reports WHERE booking_id = ? AND kind = 'pickup'").bind(id).first()) fail(400, "picked_up");
     await set("cancelled");
     // Déjà payé : remboursement complet (frais compris).
     const refunded = await refundBooking(env, b);
