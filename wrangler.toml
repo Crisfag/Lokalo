@@ -29,11 +29,14 @@ crons = ["17 * * * *"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "lokalo"
-# Base créée en Europe de l'Ouest (npx wrangler d1 create lokalo --location=weur).
-database_id = "9a268037-bfa6-44f0-b38c-a04f2802e9da"
+database_name = "lokalo-ue"
+# Base en juridiction UE : stockée et traitée dans l'Union européenne
+# (npx wrangler d1 create lokalo-ue --jurisdiction eu).
+database_id = "675e4e24-dff5-473d-81a8-00cf1ae2f8a2"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "PHOTOS"
 bucket_name = "lokalo-photos"
+# Photos en juridiction UE (npx wrangler r2 bucket create lokalo-photos --jurisdiction eu).
+jurisdiction = "eu"

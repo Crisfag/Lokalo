@@ -153,7 +153,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 175 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
+Le test complet passe alors à 176 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)
@@ -172,7 +172,13 @@ npm run db:remote
 npm run deploy
 ```
 Le site est alors en ligne sur `https://lokalo.<ton-compte>.workers.dev`.
-Il est en ligne sur https://lokalo.littledreamphotos-be.workers.dev (base D1 et photos R2 en Europe de l'Ouest).
+Il est en ligne sur https://lokalo.littledreamphotos-be.workers.dev (base D1 `lokalo-ue` et photos R2 `lokalo-photos` en **juridiction UE** : stockées et traitées dans
+l'Union européenne ; polices hébergées par le site, aucun service tiers chargé dans les pages).
+
+Pages légales (#/legal/…) : mentions légales, conditions générales, confidentialité et cookies,
+annulation et remboursement, hébergement des données, contact et signalement, en FR, NL et EN.
+Les coordonnées de l'exploitant se remplissent une seule fois dans `public/legal.js` (objet `COMPANY`) ;
+tant qu'un champ est vide, il s'affiche en rouge « à compléter ». Textes à faire relire par un juriste.
 
 Si l'envoi des fichiers du site échoue (« Asset upload failed … 401 », par exemple derrière un relais
 qui réécrit l'en-tête Authorization), `npm run deploy:embed` intègre les fichiers de `public/` dans
