@@ -5,8 +5,8 @@ const COMPANY = {
   name: "",      // ex. « Little Dream Photography SRL » ou « Prénom Nom (Little Dream Photography) »
   form: "",      // ex. « entreprise en personne physique », « SRL »
   address: "",   // adresse du siège ou de l'établissement
-  bce: "",       // numéro d'entreprise (BCE / KBO), ex. « 0123.456.789 »
-  vat: "",       // numéro de TVA, ou vide si non assujetti
+  bce: "0636.835.982",     // numéro d'entreprise (BCE / KBO), ex. « 0123.456.789 »
+  vat: "BE 0636.835.982",     // numéro de TVA, ou vide si non assujetti
   email: "",     // e-mail de contact
 };
 const LEGAL_UPDATED = "2026-12-17";
