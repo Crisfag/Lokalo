@@ -1058,3 +1058,7 @@ h1 + .vbadge { margin-top: 2px; }
 .chk-wit .ic, .chk-cert-line .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .chk-cert-line { font-weight: 650; padding: 8px 10px; border-radius: 12px; background: var(--green-soft); }
 .chk-cert-line.ko { background: #FFE9E6; }
+/* Contenu pré-rempli pour les robots, remplacé au chargement */
+.seo-pre h1 { font: 800 2rem/1.1 var(--font-bd); margin: 0 0 12px; }
+.seo-pre ul { padding-left: 1.2em; }
+.seo-pre img { max-width: 100%; height: auto; border-radius: var(--r); }

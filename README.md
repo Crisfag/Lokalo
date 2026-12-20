@@ -143,6 +143,18 @@ les 18 ans. Les propriétaires ne paient rien.
 - Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1`
   sur le port 8788, puis `node scripts/smoke-identity.mjs` (26 vérifications).
 
+## Référencement (SEO)
+
+- Vraies adresses (`/objet/…`, `/location/jardin`, `/aide`, `/legal/conditions`…) au lieu de `#/…`. Les anciens liens
+  en `#/` sont convertis au chargement. La démo garde les adresses en `#/`.
+- `src/seo.js` sert chaque page publique avec son titre, sa description, ses mots-clés, l'adresse canonique,
+  les variantes de langue (`?lang=nl`, `?lang=en`, hreflang), Open Graph et Twitter (aperçu `public/og.png`
+  1200×630, ou la photo de l'annonce), les données structurées schema.org (Organization, WebSite avec recherche,
+  BreadcrumbList, ItemList, Product avec Offer au prix par jour et note) et un contenu lisible sans JavaScript.
+- Pages privées (espace, réservations, panier, connexion…) et recherches précises : `noindex`.
+- `/robots.txt` et `/sitemap.xml` (pages, catégories, annonces avec photo et variantes de langue) générés à la volée.
+- Icônes : `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192/512.png`, `site.webmanifest`.
+
 ## État des lieux sur place, scellé
 
 - **Au retrait**, chez le propriétaire : seule la personne qui loue fait l'état des lieux. Elle saisit le **code de

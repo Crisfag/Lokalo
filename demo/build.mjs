@@ -40,6 +40,8 @@ for (const f of readdirSync(join(root, "public", "fonts"))) copyFileSync(join(ro
 for (const f of readdirSync(join(root, "demo", "photos"))) copyFileSync(join(root, "demo", "photos", f), join(out, "demo-photos", f));
 
 let html = readFileSync(join(root, "public", "index.html"), "utf8");
+// Icônes, manifeste et préchargements du site : inutiles (et introuvables) dans la démo.
+html = html.replace(/^<link rel="(icon|apple-touch-icon|manifest|preload)"[^>]*>\n/gm, "");
 html = html.replace('href="/fonts/fonts.css"', 'href="fonts/fonts.css"').replace('href="/app.css">', 'href="app.css">\n<link rel="stylesheet" href="demo.css">')
   .replace(/<script src="\/art\.js"><\/script>\s*<script src="\/i18n\.js"><\/script>\s*<script src="\/legal\.js"><\/script>\s*<script src="\/app\.js"><\/script>/, '<script src="sql.js"></script>\n<script src="demo.js"></script>')
   .replace("<title>Yuniid · location de matériel entre voisins</title>", '<title>Yuniid, démo</title>\n<meta name="claude:search" content="Démo cliquable de Yuniid, une plateforme belge de location de matériel entre particuliers. On y cherche, réserve et paie du matériel, on publie des annonces et on gère son espace, avec des données fictives et des paiements simulés. Site jaune et noir, illustrations façon bande dessinée.">')

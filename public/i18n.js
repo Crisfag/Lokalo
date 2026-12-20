@@ -2,6 +2,14 @@
 (() => {
 const T = {
 // Navigation
+"meta.desc": ["Loue la perceuse, la tondeuse, le nettoyeur haute pression ou la tonnelle d'un voisin, partout en Belgique, ou mets ton matériel en location. Paiement sécurisé, membres vérifiés, état des lieux en photos.", "Huur de boormachine, grasmaaier, hogedrukreiniger of partytent van een buur, overal in België, of verhuur je eigen materiaal. Veilig betalen, geverifieerde leden, staat met foto's.", "Rent a neighbour's drill, lawnmower, pressure washer or party tent anywhere in Belgium, or rent out your own gear. Secure payment, verified members, photo condition checks."],
+"meta.item": ["{t} à louer à {c}", "{t} te huur in {c}", "{t} for rent in {c}"],
+"meta.item.d": ["{t} à louer entre voisins à {c} ({cat}) : {p} par jour sur Yuniid.", "{t} te huur bij je buren in {c} ({cat}): {p} per dag op Yuniid.", "{t} for rent from neighbours in {c} ({cat}): {p} per day on Yuniid."],
+"meta.cat": ["Location {c} entre particuliers", "{c} huren bij particulieren", "{c} rental between neighbours"],
+"meta.cat.d": ["Loue du matériel de {c} près de chez toi, entre voisins, partout en Belgique. Prix à la journée, paiement sécurisé.", "Huur {c}-materiaal dicht bij huis, bij je buren, overal in België. Prijs per dag, veilig betalen.", "Rent {c} gear near you, from neighbours, anywhere in Belgium. Daily prices, secure payment."],
+"meta.search.d": ["Tout le matériel à louer entre voisins en Belgique : bricolage, jardin, nettoyage, déménagement, fête, sport, photo, camping.", "Al het materiaal te huur bij je buren in België: klussen, tuin, schoonmaak, verhuizen, feest, sport, foto, kamperen.", "All the gear for rent from neighbours in Belgium: DIY, garden, cleaning, moving, party, sport, photo, camping."],
+"meta.deals.d": ["Les bons plans du moment : matériel en promo aujourd'hui et demain chez tes voisins.", "De koopjes van het moment: materiaal in promo vandaag en morgen bij je buren.", "Today's deals: gear on offer today and tomorrow from your neighbours."],
+"meta.member.d": ["Le matériel que {n} ({c}) met en location sur Yuniid, et ses avis.", "Het materiaal dat {n} ({c}) verhuurt op Yuniid, en de reviews.", "The gear {n} ({c}) rents out on Yuniid, and their reviews."],
 "meta.title": ["location de matériel entre voisins", "materiaal huren bij je buren", "rent gear from your neighbours"],
 "nav.main": ["Navigation principale", "Hoofdnavigatie", "Main navigation"],
 "nav.explore": ["Explorer", "Ontdekken", "Explore"],

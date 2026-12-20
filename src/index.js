@@ -7,6 +7,7 @@ import * as pay from "./stripe.js";
 import * as deposit from "./deposit.js";
 import * as wallet from "./wallet.js";
 import * as checks from "./checks.js";
+import * as seo from "./seo.js";
 import * as identity from "./identity.js";
 
 const routes = [
@@ -97,6 +98,13 @@ export default {
     }
     if (path.startsWith("/photos/")) return items.servePhoto(env, decodeURIComponent(path.slice(8)));
     if (path === "/stripe/retour") return pay.backFromStripe(url);
+    if (path === "/robots.txt") return seo.robots(url);
+    if (path === "/sitemap.xml") return seo.sitemap(env, url);
+    if (path === "/index.html") return Response.redirect(url.origin + "/", 301);
+    // Pages du site (pas un fichier) : servies avec leur titre, leurs métadonnées et un contenu pour les robots.
+    if (!path.startsWith("/api/") && (request.method === "GET" || request.method === "HEAD") && !/\.[a-z0-9]{2,5}$/i.test(path)) {
+      return withHeaders(await seo.servePage(request, env, url), SECURITY);
+    }
     if (!path.startsWith("/api/")) return withHeaders(await env.ASSETS.fetch(request), SECURITY);
 
     // Les écritures doivent venir du site lui-même.

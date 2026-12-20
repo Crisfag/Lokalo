@@ -71,7 +71,7 @@ async function api(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const e = new Error(data.error || "generic"); e.status = res.status;
-    if (res.status === 401 && opts.auth !== false) location.hash = "#/connexion?next=" + encodeURIComponent(location.hash.slice(1));
+    if (res.status === 401 && opts.auth !== false) goTo("#/connexion?next=" + encodeURIComponent(here()));
     throw e;
   }
   return data;
@@ -118,7 +118,7 @@ function addToCart(line) {
 
 // ---------- Favoris ----------
 async function toggleFav(id, btn) {
-  if (!S.me) { location.hash = "#/connexion?next=" + encodeURIComponent(location.hash.slice(1)); return; }
+  if (!S.me) { goTo("#/connexion?next=" + encodeURIComponent(here())); return; }
   const on = !S.favs.has(id);
   on ? S.favs.add(id) : S.favs.delete(id);
   $$(`[data-fav="${id}"]`).forEach((b) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
@@ -135,8 +135,8 @@ function logo() {
   return `<a class="logo" href="#/" aria-label="Yuniid, accueil"><span class="logo-bubble">yuniid</span></a>`;
 }
 function header() {
-  const r = location.hash || "#/";
-  const onHome = r === "#/" || r === "#" || r === "";
+  const r = "#" + here();
+  const onHome = r === "#/";
   const me = S.me;
   $("#hdr").innerHTML = `
     <div class="hdr-in wrap">
@@ -170,11 +170,11 @@ function header() {
       </nav>
     </div>`;
   const hs = $("#hsq");
-  if (hs) hs.onsubmit = (e) => { e.preventDefault(); location.hash = "#/explorer?q=" + encodeURIComponent(hs.q.value.trim()); };
+  if (hs) hs.onsubmit = (e) => { e.preventDefault(); goTo("#/explorer?q=" + encodeURIComponent(hs.q.value.trim())); };
   wirePop("mebtn", "mepop");
   wirePop("bell", "bellpop", openNotifs);
   const lo = $("#logout");
-  if (lo) lo.onclick = async () => { await api("/api/auth/logout", { method: "POST", json: {} }); S.me = null; S.favs.clear(); location.hash = "#/"; route(); };
+  if (lo) lo.onclick = async () => { await api("/api/auth/logout", { method: "POST", json: {} }); S.me = null; S.favs.clear(); goTo("#/"); route(); };
 
   // Barre d'onglets du téléphone
   $("#tabbar").innerHTML = `
@@ -343,7 +343,7 @@ async function pageHome() {
     </div>
   </section>
   <section class="wrap sec sec-tight">
-    <div class="cats" role="list">${CATS.map((c) => `<a role="listitem" class="cat" href="#/explorer?category=${c}"><span class="cat-art" style="--bg:${ILLO_BG[c]}">${illo(c)}</span><span>${t("cat." + c)}</span></a>`).join("")}</div>
+    <div class="cats" role="list">${CATS.map((c) => `<a role="listitem" class="cat" href="#/location/${CAT_SLUG[c]}"><span class="cat-art" style="--bg:${ILLO_BG[c]}">${illo(c)}</span><span>${t("cat." + c)}</span></a>`).join("")}</div>
   </section>
   <section class="wrap sec" id="hdeals" hidden></section>
   <section class="wrap sec" id="hlatest"><div class="sec-head"><h2>${t("home.latest")}</h2></div>${skeleton(4)}</section>
@@ -365,7 +365,7 @@ async function pageHome() {
   $("#hs").onsubmit = (e) => {
     e.preventDefault();
     const p = new URLSearchParams(Object.entries(formData(e.target)).filter(([, v]) => v));
-    location.hash = "#/explorer?" + p;
+    goTo("#/explorer?" + p);
   };
   const [home, deals] = await Promise.all([api("/api/home"), api("/api/deals")]);
   if (deals.items.length) {
@@ -391,6 +391,10 @@ function viewSwitch() {
 }
 async function pageSearch(q) {
   const today = todayBE();
+  const cat = q.get("category");
+  if (cat && t("cat." + cat)) setMeta(t("meta.cat", { c: S.lang === "fr" ? t("cat." + cat).toLowerCase() : t("cat." + cat) }), t("meta.cat.d", { c: t("cat." + cat).toLowerCase() }));
+  else if (q.get("q")) setMeta(t("search.for", { q: q.get("q") }));
+  else setMeta(t("search.title"), t("meta.search.d"));
   const v = (k) => esc(q.get(k) || "");
   const active = ["q", "city", "province", "start", "max", "free", "deals", "instant"].filter((k) => q.get(k)).length;
   app.innerHTML = `<div class="wrap page">
@@ -445,9 +449,9 @@ async function pageSearch(q) {
     const p = new URLSearchParams();
     for (const [k, val] of Object.entries(formData(e.target))) if (val === true) p.set(k, "1"); else if (val) p.set(k, val);
     if (q.get("sort")) p.set("sort", q.get("sort"));
-    location.hash = "#/explorer?" + p;
+    goTo("#/explorer?" + p);
   };
-  $("#sort").onchange = (e) => { const p = new URLSearchParams(q); p.set("sort", e.target.value); p.delete("page"); location.hash = "#/explorer?" + p; };
+  $("#sort").onchange = (e) => { const p = new URLSearchParams(q); p.set("sort", e.target.value); p.delete("page"); goTo("#/explorer?" + p); };
 
   let page = 1, items = [];
   const per = S.view === "compact" ? 30 : 24;
@@ -469,6 +473,7 @@ async function pageSearch(q) {
 }
 
 async function pageDeals() {
+  setMeta(t("deals.title"), t("meta.deals.d"));
   app.innerHTML = `<div class="wrap page">
     <div class="deals-head"><div><h1>${t("deals.title")}</h1><p class="lead">${t("deals.lead")}</p></div><div class="deals-art" aria-hidden="true">${illo("party")}</div></div>
     <div class="toolbar"><span class="muted" id="count"></span><span class="grow"></span>${viewSwitch()}</div>
@@ -489,11 +494,11 @@ async function pageItem(id, q) {
   const days = new Map(d.calendar.map((c) => [c.day, c]));
   const sel = { a: null, b: null };
   const tm = addDays(d.today, 1);
-  document.title = `${it.title} · Yuniid`;
+  setMeta(t("meta.item", { t: it.title, c: it.city }), t("meta.item.d", { t: it.title, c: it.city, p: it.price_day ? money(it.price_day) : t("card.free"), cat: t("cat." + it.category) }) + (it.description ? " " + it.description.slice(0, 120) : ""));
   const photos = it.photos;
   const fav = S.favs.has(id);
   app.innerHTML = `<div class="wrap page item-page">
-    <nav class="crumbs" aria-label="${t("common.crumbs")}"><a href="#/explorer">${t("nav.explore")}</a>${icon("right")}<a href="#/explorer?category=${it.category}">${t("cat." + it.category)}</a>${icon("right")}<span>${esc(it.city)}</span></nav>
+    <nav class="crumbs" aria-label="${t("common.crumbs")}"><a href="#/explorer">${t("nav.explore")}</a>${icon("right")}<a href="#/location/${CAT_SLUG[it.category]}">${t("cat." + it.category)}</a>${icon("right")}<span>${esc(it.city)}</span></nav>
     ${it.status !== "active" ? `<p class="notice">${icon("eye")}${t("item.paused")}</p>` : ""}
     <div class="item-titlebar">
       <h1>${esc(it.title)}</h1>
@@ -606,11 +611,11 @@ async function pageItem(id, q) {
         : `<p class="err">${t("item.unavailable")}</p>`}`;
       const line = { item_id: id, title: it.title, photo: photos[0] || null, category: it.category, city: it.city, start: sel.a, end, price_day: it.price_day, instant: it.instant_book };
       const tc = $("#tocart");
-      if (tc) tc.onclick = () => { addToCart(line); toast(t("cart.added")); tc.innerHTML = `${icon("check")}${t("cart.in")}`; tc.onclick = () => (location.hash = "#/panier"); };
+      if (tc) tc.onclick = () => { addToCart(line); toast(t("cart.added")); tc.innerHTML = `${icon("check")}${t("cart.in")}`; tc.onclick = () => (goTo("#/panier")); };
       const bn = $("#booknow");
       if (bn) bn.onclick = () => {
-        if (!S.me) { addToCart(line); location.hash = "#/connexion?next=/panier"; return; }
-        addToCart(line); location.hash = "#/panier?focus=" + id;
+        if (!S.me) { addToCart(line); goTo("#/connexion?next=/panier"); return; }
+        addToCart(line); goTo("#/panier?focus=" + id);
       };
     } catch (err) { $("#qt").innerHTML = `<p class="err">${errText(err)}</p>`; }
   }
@@ -675,14 +680,14 @@ async function pageCart(q) {
   </aside></div>`;
   $$("[data-rm]").forEach((b) => b.onclick = () => { S.cart.splice(+b.dataset.rm, 1); saveCart(); pageCart(q); });
   if ($("#send")) $("#send").onclick = async (e) => {
-    if (!S.me) { location.hash = "#/connexion?next=/panier"; return; }
+    if (!S.me) { goTo("#/connexion?next=/panier"); return; }
     const btn = e.currentTarget; btn.disabled = true;
     const f = formData($("#cf"));
     const lines = S.cart.map((l, i) => ({ item_id: l.item_id, start_day: l.start, end_day: l.end, message: f["m" + i] || "" })).filter((_, i) => quotes[i] && quotes[i].available);
     try {
       const r = await api("/api/bookings/batch", { method: "POST", json: { lines } });
       const ok = r.results.filter((x) => x.id);
-      if (!ok.length && r.results.some((x) => x.error === "id_required")) { await refreshMe(); location.hash = "#/verification?next=" + encodeURIComponent("/panier"); return; }
+      if (!ok.length && r.results.some((x) => x.error === "id_required")) { await refreshMe(); goTo("#/verification?next=" + encodeURIComponent("/panier")); return; }
       const titles = Object.fromEntries(S.cart.map((l) => [l.item_id, l.title]));
       const due = ok.filter((x) => x.payment_status === "due");
       const sent = new Set(ok.map((x) => x.item_id));
@@ -712,7 +717,7 @@ const ID_ERRORS = ["selfie_face_mismatch", "document_expired", "document_type_no
 
 async function pageVerify(q) {
   const back = q.get("next") && q.get("next").startsWith("/") ? q.get("next") : "";
-  if (!S.me) { location.hash = "#/connexion?next=" + encodeURIComponent("/verification" + (back ? "?next=" + encodeURIComponent(back) : "")); return; }
+  if (!S.me) { goTo("#/connexion?next=" + encodeURIComponent("/verification" + (back ? "?next=" + encodeURIComponent(back) : ""))); return; }
   document.title = `${t("id.title")} · Yuniid`;
   app.innerHTML = `<div class="wrap page narrow-page">${loading()}</div>`;
   if (back) sessionStorage.setItem("yu-id-next", back);
@@ -779,6 +784,7 @@ async function pageMember(id) {
   app.innerHTML = `<div class="wrap page">${loading()}</div>`;
   const [d, list] = await Promise.all([api(`/api/users/${id}`), api(`/api/items?owner=${id}&per=60`)]);
   const u = d.user;
+  setMeta(u.name, t("meta.member.d", { n: u.name, c: u.city }));
   app.innerHTML = `<div class="wrap page">
     <div class="member-head">${avatar(u.name, u.avatar, "av-xl")}
       <div><h1>${esc(u.name)}</h1>${vbadge(u.verified)}<p class="muted">${icon("pin")}${esc(u.city)} · ${t("item.since", { d: dayFmt(u.since, { month: "long", year: "numeric" }) })}</p><div class="rv-split"><span>${t("rv.as_owner_l")} ${rating(u.as_owner.rating, u.as_owner.reviews)}</span><span>${t("rv.as_renter_l")} ${rating(u.as_renter.rating, u.as_renter.reviews)}</span></div>${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ""}</div></div>
@@ -793,7 +799,7 @@ function authShell(inner, art = "diy") {
 }
 function pageAuth(mode, q) {
   const next = q.get("next") || "/espace";
-  if (S.me) { location.hash = "#" + next; return; }
+  if (S.me) { goTo("#" + next); return; }
   const signup = mode === "signup";
   app.innerHTML = authShell(`<form id="af" novalidate>
     <h1>${t(signup ? "auth.signup.title" : "auth.login.title")}</h1>
@@ -817,7 +823,7 @@ function pageAuth(mode, q) {
     try {
       await api(`/api/auth/${signup ? "signup" : "login"}`, { method: "POST", json: { ...formData(f), lang: S.lang }, auth: false });
       await refreshMe();
-      location.hash = "#" + next;
+      goTo("#" + next);
     } catch (err) { $("#aerr").textContent = errText(err); btn.disabled = false; }
   };
 }
@@ -840,7 +846,7 @@ function pageReset(q) {
     <p class="err" id="rerr" role="alert"></p><button class="btn btn-ink wide">${t("auth.reset.save")}</button></form>`, "other");
   $("#rf").onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("/api/auth/reset", { method: "POST", json: { token: q.get("token"), password: e.target.password.value }, auth: false }); await refreshMe(); toast(t("auth.reset.done")); location.hash = "#/espace"; }
+    try { await api("/api/auth/reset", { method: "POST", json: { token: q.get("token"), password: e.target.password.value }, auth: false }); await refreshMe(); toast(t("auth.reset.done")); goTo("#/espace"); }
     catch (err) { $("#rerr").textContent = errText(err); }
   };
 }
@@ -970,7 +976,7 @@ function wirePayouts(el, reload) {
 }
 
 async function pageSpace(q) {
-  if (!S.me) { location.hash = "#/connexion?next=/espace"; return; }
+  if (!S.me) { goTo("#/connexion?next=/espace"); return; }
   const tab = TABS.some(([k]) => k === q.get("tab")) ? q.get("tab") : "overview";
   app.innerHTML = `<div class="wrap page space">
     <aside class="space-nav"><div class="space-me">${avatar(S.me.name, S.me.avatar, "av-l")}<div><b>${esc(S.me.name)}</b><small>${esc(S.me.city || S.me.email)}</small></div></div>
@@ -1102,7 +1108,7 @@ async function pageSpace(q) {
     const f = $("#pf"); wireCity(f);
     f.onsubmit = async (e) => { e.preventDefault(); try { const v = formData(f); await api("/api/me", { method: "PUT", json: v }); await refreshMe(); if (v.lang !== S.lang) setLang(v.lang); else { header(); toast(t("set.saved")); } } catch (err) { toast(errText(err), "err"); } };
     $("#pwf").onsubmit = async (e) => { e.preventDefault(); try { await api("/api/me/password", { method: "PUT", json: formData(e.target), auth: false }); e.target.reset(); toast(t("set.password.done")); } catch (err) { toast(errText(err), "err"); } };
-    $("#delf").onsubmit = async (e) => { e.preventDefault(); if (!confirm(t("set.delete.confirm"))) return; try { await api("/api/me", { method: "DELETE", json: formData(e.target), auth: false }); S.me = null; location.hash = "#/"; toast(t("set.deleted")); } catch (err) { toast(errText(err), "err"); } };
+    $("#delf").onsubmit = async (e) => { e.preventDefault(); if (!confirm(t("set.delete.confirm"))) return; try { await api("/api/me", { method: "DELETE", json: formData(e.target), auth: false }); S.me = null; goTo("#/"); toast(t("set.deleted")); } catch (err) { toast(errText(err), "err"); } };
     $("#avf").onchange = async (e) => { const file = e.target.files[0]; if (!file) return; try { await api("/api/me/avatar", { method: "POST", blob: await shrink(file, 600) }); await refreshMe(); reload(); header(); } catch (err) { toast(errText(err), "err"); } };
   }
 }
@@ -1129,10 +1135,10 @@ const HORIZONS = [2, 3, 6, 12];
 const addMonths = (d, n) => { const x = new Date(d + "T12:00:00Z"); const day = x.getUTCDate(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + n); x.setUTCDate(Math.min(day, new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate())); return x.toISOString().slice(0, 10); };
 
 async function pageEdit(id, q = new URLSearchParams()) {
-  if (!S.me) { location.hash = "#/connexion?next=/espace/objet/" + id; return; }
+  if (!S.me) { goTo("#/connexion?next=/espace/objet/" + id); return; }
   const isNew = id === "nouveau";
   let d = null;
-  if (!isNew) { app.innerHTML = `<div class="wrap page">${loading()}</div>`; d = await api(`/api/items/${id}`); if (!d.mine) { location.hash = "#/objet/" + id; return; } }
+  if (!isNew) { app.innerHTML = `<div class="wrap page">${loading()}</div>`; d = await api(`/api/items/${id}`); if (!d.mine) { goTo("#/objet/" + id); return; } }
   const it = d ? d.item : { title: "", description: "", category: "", city: S.me.city, postal_code: S.me.postal_code, price_day: 500, deposit: 0, min_days: 1, instant_book: false, last_minute: true, auto_promo: 0, discount_3d: 0, discount_7d: 0, status: "active", photos: [], deposit_hold: false };
   const wizard = isNew || q.get("new") === "1";
   let tab = isNew ? "infos" : EDIT_TABS.some(([k]) => k === q.get("tab")) ? q.get("tab") : "infos";
@@ -1222,7 +1228,7 @@ async function pageEdit(id, q = new URLSearchParams()) {
       const v = formData(f); v.status = v.status ? "active" : "paused";
       const btn = f.querySelector(".form-foot .btn-ink"); btn.disabled = true;
       try {
-        if (isNew) { const r = await api("/api/items", { method: "POST", json: v }); sessionStorage.setItem("lk_flash", t("edit.after_create")); location.hash = `#/espace/objet/${r.id}?tab=photos&new=1`; }
+        if (isNew) { const r = await api("/api/items", { method: "POST", json: v }); sessionStorage.setItem("lk_flash", t("edit.after_create")); goTo(`#/espace/objet/${r.id}?tab=photos&new=1`); }
         else {
           await api(`/api/items/${id}`, { method: "PUT", json: v });
           Object.assign(it, v, { price_day: Math.round(Number(v.price_day) * 100), deposit: Math.round(Number(v.deposit) * 100), min_days: Number(v.min_days), discount_3d: Number(v.discount_3d), discount_7d: Number(v.discount_7d), instant_book: !!v.instant_book, last_minute: !!v.last_minute, deposit_hold: !!v.deposit_hold });
@@ -1232,7 +1238,7 @@ async function pageEdit(id, q = new URLSearchParams()) {
     };
     if (!isNew) $("#del").onclick = async () => {
       if (!confirm(t("edit.delete.confirm"))) return;
-      try { await api(`/api/items/${id}`, { method: "DELETE" }); toast(t("edit.deleted")); location.hash = "#/espace?tab=items"; } catch (err) { toast(errText(err), "err"); }
+      try { await api(`/api/items/${id}`, { method: "DELETE" }); toast(t("edit.deleted")); goTo("#/espace?tab=items"); } catch (err) { toast(errText(err), "err"); }
     };
   }
 
@@ -1521,9 +1527,9 @@ function wireChecks(id, d) {
   });
   // Code affiché : la page se met à jour dès que l'autre a validé son état des lieux.
   if (d && d.my_code) {
-    const n0 = d.checks.length, here = location.hash;
+    const n0 = d.checks.length, at = here();
     const tick = async () => {
-      if (location.hash !== here) return;
+      if (here() !== at) return;
       try {
         const x = await api(`/api/bookings/${id}`);
         if (x.checks.length !== n0 || !x.my_code) { if (x.checks.length !== n0) toast(t("code.done")); return pageBooking(id); }
@@ -1591,7 +1597,7 @@ function wireChecks(id, d) {
 }
 
 async function pageBooking(id, q) {
-  if (!S.me) { location.hash = "#/connexion?next=/reservation/" + id; return; }
+  if (!S.me) { goTo("#/connexion?next=/reservation/" + id); return; }
   app.innerHTML = `<div class="wrap page">${loading()}</div>`;
   const d = await api(`/api/bookings/${id}`);
   const b = d.booking, o = d.other, role = d.role;
@@ -1701,12 +1707,12 @@ async function pageBooking(id, q) {
   if (q && q.get("caution")) {
     history.replaceState(null, "", "#/reservation/" + id);
     toast(t("dep.back"));
-    if (b.deposit_status === "card_needed" || b.deposit_status === "failed") setTimeout(() => { if (location.hash === "#/reservation/" + id) pageBooking(id, null); }, 3000);
+    if (b.deposit_status === "card_needed" || b.deposit_status === "failed") setTimeout(() => { if (here() === "/reservation/" + id) pageBooking(id, null); }, 3000);
   }
   if (q && q.get("paye")) {
     history.replaceState(null, "", "#/reservation/" + id);
     toast(t("pay.back"));
-    if (payDue(b)) setTimeout(() => { if (location.hash === "#/reservation/" + id) pageBooking(id, null); }, 3000);
+    if (payDue(b)) setTimeout(() => { if (here() === "/reservation/" + id) pageBooking(id, null); }, 3000);
   }
   const ta = $("#mf textarea");
   ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; });
@@ -1735,6 +1741,7 @@ async function pageBooking(id, q) {
 
 // ---------- Aide ----------
 function pageHelp() {
+  setMeta(t("help.title"), t("help.lead"));
   app.innerHTML = `<div class="wrap page narrow-page help">
     <h1>${t("help.title")}</h1><p class="lead">${t("help.lead")}</p>
     <section class="block"><h2>${t("home.how")}</h2><ol class="how how-col">${["search", "calendar", "check"].map((ic, i) => `<li><span class="how-n">${i + 1}</span><div><h3>${icon(ic)}${t(`home.how${i + 1}.t`)}</h3><p>${t(`home.how${i + 1}.d`)}</p></div></li>`).join("")}</ol></section>
@@ -1742,7 +1749,7 @@ function pageHelp() {
     <section class="block" id="frais"><h2>${t("help.fees")}</h2><p>${t("help.fees.d")}</p></section>
     <section class="block"><h2>${t("help.faq")}</h2>${faq()}</section>
   </div>`;
-  const h = location.hash.split("#")[2];
+  const h = PATHS ? location.hash.slice(1) : location.hash.split("#")[2];
   if (h) setTimeout(() => document.getElementById(h)?.scrollIntoView({ block: "start" }), 50);
 }
 
@@ -1762,7 +1769,7 @@ function legalFill(html) {
 function pageLegal(slug) {
   const L = legalT();
   if (!LEGAL_PAGES.includes(slug)) slug = "conditions";
-  document.title = `${L.nav[slug]} · Yuniid`;
+  setMeta(L.nav[slug]);
   app.innerHTML = `<div class="wrap page legal">
     <nav class="legal-nav" aria-label="${L.title}"><b>${L.title}</b>${LEGAL_PAGES.map((k) => `<a href="#/legal/${k}" class="${k === slug ? "on" : ""}" ${k === slug ? 'aria-current="page"' : ""}>${L.nav[k]}</a>`).join("")}</nav>
     <article class="legal-doc"><h1>${L.nav[slug]}</h1><p class="small muted">${L.updated.replace("{d}", dayFmt(LEGAL_UPDATED, { day: "numeric", month: "long", year: "numeric" }))}</p>${legalFill(L[slug])}</article>
@@ -1771,19 +1778,68 @@ function pageLegal(slug) {
   $(".legal-nav a.on")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
+// ---------- Adresses ----------
+// Sur le site : de vraies adresses (/objet/…), lisibles par Google. La démo garde les adresses en #/.
+const PATHS = typeof YUNIID_DEMO === "undefined" && /^https?:$/.test(location.protocol);
+function here() { return PATHS ? location.pathname + location.search : (location.hash.replace(/^#/, "").split("#")[0] || "/"); }
+function goTo(h, replace) {
+  const u = String(h).replace(/^#/, "") || "/";
+  if (!PATHS) { location.hash = "#" + u; return; }
+  history[replace ? "replaceState" : "pushState"](null, "", u);
+  route();
+}
+// Catégories : adresses en français, lisibles (/location/jardin).
+const CAT_SLUG = { diy: "bricolage", garden: "jardin", cleaning: "nettoyage", moving: "demenagement", party: "fete", sport: "sport", photo: "photo-son", camping: "camping", kids: "enfants", other: "autre" };
+const SLUG_CAT = Object.fromEntries(Object.entries(CAT_SLUG).map(([k, v]) => [v, k]));
+// Titre, description et adresse canonique de chaque page (Google lit la page affichée).
+function setMeta(title, desc) {
+  document.title = title ? `${title} · Yuniid` : `Yuniid · ${t("meta.title")}`;
+  const m = (sel, attr, v) => { const el = document.head.querySelector(sel); if (el && v) el.setAttribute(attr, v); };
+  m('meta[name="description"]', "content", desc || t("meta.desc"));
+  m('meta[property="og:title"]', "content", document.title);
+  m('meta[property="og:description"]', "content", desc || t("meta.desc"));
+  if (PATHS) { const c = location.origin + location.pathname + (location.search.match(/[?&]category=[^&]+/) ? location.search : ""); m('link[rel="canonical"]', "href", c); m('meta[property="og:url"]', "content", c); }
+}
+if (PATHS) {
+  // Liens internes écrits en #/… : réécrits en /… (pour les robots), et suivis sans recharger la page.
+  const fix1 = (a) => a.setAttribute("href", a.getAttribute("href").slice(1));
+  const fix = (root) => { if (!root.querySelectorAll) return; if (root.matches && root.matches('a[href^="#/"]')) fix1(root); root.querySelectorAll('a[href^="#/"]').forEach(fix1); };
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach(fix))).observe(document.body, { childList: true, subtree: true });
+  fix(document);
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute("download")) return;
+    let href = a.getAttribute("href");
+    if (href.startsWith("#/")) href = href.slice(1);
+    if (!href.startsWith("/") || href.startsWith("//") || /^\/(api|photos|stripe|fonts)\//.test(href) || /\.[a-z0-9]+$/i.test(href.split(/[?#]/)[0])) return;
+    e.preventDefault();
+    const [pth, frag] = href.split("#");
+    if (pth === location.pathname + location.search && frag) { document.getElementById(frag)?.scrollIntoView({ block: "start" }); return; }
+    goTo(href);
+  });
+  window.addEventListener("popstate", route);
+  // Anciennes adresses en #/… (liens partagés, retour de Stripe) : converties.
+  if (location.hash.startsWith("#/")) history.replaceState(null, "", location.hash.slice(1));
+}
+{ // ?lang=nl dans l'adresse : la langue de la page (liens hreflang).
+  const l = new URLSearchParams(PATHS ? location.search : here().split("?")[1] || "").get("lang");
+  if (["fr", "nl", "en"].includes(l)) { S.lang = l; store.set("lk_lang", l); }
+}
+
 // ---------- Routeur ----------
 async function route() {
-  const [path, qs] = location.hash.replace(/^#\/?/, "").split("#")[0].split("?");
+  const [path, qs] = here().replace(/^\//, "").split("?");
   const q = new URLSearchParams(qs || "");
   const p = path.split("/").filter(Boolean);
   document.documentElement.lang = S.lang;
-  document.title = "Yuniid · " + t("meta.title");
+  setMeta();
   header();
   window.scrollTo(0, 0);
   document.body.dataset.page = p[0] || "home";
   try {
     if (!p.length) await pageHome();
     else if (p[0] === "explorer") await pageSearch(q);
+    else if (p[0] === "location" && SLUG_CAT[p[1]]) { q.set("category", SLUG_CAT[p[1]]); await pageSearch(q); }
     else if (p[0] === "bons-plans") await pageDeals();
     else if (p[0] === "objet" && p[1]) await pageItem(p[1], q);
     else if (p[0] === "membre" && p[1]) await pageMember(p[1]);
@@ -1808,7 +1864,7 @@ async function route() {
 }
 
 document.body.insertAdjacentHTML("beforeend", `<datalist id="lk-cities">${CITIES.map(([n, cp]) => `<option value="${esc(n)}">${cp}</option>`).join("")}</datalist>`);
-window.addEventListener("hashchange", route);
+if (!PATHS) window.addEventListener("hashchange", route);
 refreshMe().then(route);
 setInterval(async () => { if (!S.me || document.hidden) return; await refreshMe(); paintCounts(); }, 60000);
 })();
