@@ -123,6 +123,9 @@ check((await bert(`/api/bookings/${b3.data.id}/checks/pickup/${ph1.data.photo}`)
 check((await anne(`/api/bookings/${b3.data.id}/checks/pickup/${ph2.data.photo}`)).status === 404, "photo retirée avant validation supprimée");
 check((await fetch(BASE + `/photos/checks/${b3.data.id}/pickup/${ph1.data.photo}`)).status === 404, "pas d'accès public aux photos d'état des lieux");
 check((await anne("/api/notifications")).data.notifications.some((n) => n.kind === "check_pickup_issues"), "Anne prévenue des remarques");
+check(/^[0-9A-F]{12}$/.test(av3.checks[0].seal) && av3.checks[0].intact === true && ck.data.seal === av3.checks[0].seal, "état des lieux scellé, sceau intact");
+check(av3.checks[0].photo_times.length === 1 && Math.abs(Date.parse(av3.checks[0].photo_times[0]) - Date.now()) < 120e3, "heure de la photo notée par le serveur");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" })).data.error === "not_allowed", "plus de photo ajoutée après validation");
 check((await carl("/api/bookings?role=renter")).data.bookings.find((x) => x.id === b3.data.id).pickup_done === 1, "liste : état des lieux fait");
 check((await carl(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
 check(av3.can_check.return === true && (await carl(`/api/bookings/${b3.data.id}`)).data.can_check.return === false, "état des lieux au retour : la propriétaire seulement");
@@ -335,6 +338,10 @@ else {
   await eric(`/api/bookings/${c1.data.id}/action`, { method: "POST", json: { action: "complete" } });
   check((await dina(`/api/bookings/${c1.data.id}`)).data.booking.deposit_release_at > new Date().toISOString(), "retour : 48 h pour décider");
   check((await eric(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).status === 404, "seul le propriétaire décide");
+  check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 10, reason: "Mèche cassée dans le mandrin" } })).data.error === "return_check_needed", "retenue impossible sans état des lieux au retour");
+  check((await eric(`/api/bookings/${c1.data.id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" })).data.error === "not_allowed", "état des lieux au retour : seulement le propriétaire");
+  const rph = await dina(`/api/bookings/${c1.data.id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" });
+  check((await dina(`/api/bookings/${c1.data.id}/checks/return`, { method: "POST", json: { ok: false, remarks: "Mèche cassée dans le mandrin", photos: [rph.data.photo] } })).status === 201, "Dina fait l'état des lieux au retour");
   check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 60, reason: "Mèche cassée dans le mandrin" } })).data.error === "claim_too_high", "pas plus que la caution");
   check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 10, reason: "abîmé" } })).data.error === "reason_required", "raison obligatoire");
   const cl = await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 12.5, reason: "Mèche cassée dans le mandrin, remplacement 12,50 €" } });

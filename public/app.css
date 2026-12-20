@@ -1036,3 +1036,15 @@ h1 + .vbadge { margin-top: 2px; }
 .rv-split > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .st.st-rv { background: #FFF1B8; color: #5a4300; }
 .st.st-rv svg { width: 13px; height: 13px; }
+/* État des lieux scellé */
+.chk-only { display: flex; gap: 8px; align-items: flex-start; margin: -4px 0 14px; padding: 10px 12px; border-radius: 12px; background: #fff; border: 2px solid var(--ink); font-size: .9rem; }
+.chk-only .ic { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.chk-ph { position: relative; }
+.chk-ph time { position: absolute; left: 4px; right: 4px; bottom: 4px; padding: 2px 6px; border-radius: 8px; background: rgba(20,20,20,.78); color: #fff; font-size: .72rem; font-weight: 650; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chk-seal { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-size: .82rem; color: var(--muted, #555); }
+.chk-seal .ic { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.chk-seal.bad { color: #B3261E; font-weight: 700; }
+.chk-late { display: inline-flex; gap: 6px; align-items: center; margin: 0 0 8px; padding: 4px 10px; border-radius: 999px; background: #FFE9E6; font-size: .82rem; font-weight: 650; }
+.chk-late .ic { width: 14px; height: 14px; }
+.dep-proof { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; }
+.dep-proof .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }

@@ -106,11 +106,11 @@ const photos = new Map(), blobUrls = new Map();
 const R2 = {
   async put(key, buf, opts = {}) {
     const bytes = new Uint8Array(buf instanceof ArrayBuffer ? buf : buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf);
-    const o = { bytes, type: (opts.httpMetadata && opts.httpMetadata.contentType) || "image/jpeg" };
+    const o = { bytes, type: (opts.httpMetadata && opts.httpMetadata.contentType) || "image/jpeg", meta: opts.customMetadata || {} };
     photos.set(key, o); idb.set("r2:" + key, o); return {};
   },
   async get(key) { const o = photos.get(key); return o ? { body: o.bytes, httpMetadata: { contentType: o.type }, httpEtag: '"demo"' } : null; },
-  async head(key) { const o = photos.get(key); return o ? { key, size: o.bytes.byteLength, httpMetadata: { contentType: o.type } } : null; },
+  async head(key) { const o = photos.get(key); return o ? { key, size: o.bytes.byteLength, httpMetadata: { contentType: o.type }, customMetadata: o.meta || {} } : null; },
   async list({ prefix = "", limit = 1000 } = {}) { return { objects: [...photos.keys()].filter((k) => k.startsWith(prefix)).slice(0, limit).map((key) => ({ key })), truncated: false }; },
   async delete(key) { photos.delete(key); const u = blobUrls.get(key); if (u) URL.revokeObjectURL(u); blobUrls.delete(key); idb.del("r2:" + key); },
 };

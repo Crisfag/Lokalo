@@ -132,6 +132,8 @@ export async function decide(request, env, id) {
   const v = await body(request);
   if (v.action === "release") { await release(env, b); return json({ deposit_status: "released" }); }
   if (v.action !== "claim") fail(400, "bad_action");
+  // Retenir une partie de la caution demande une preuve : l'état des lieux au retour.
+  if (!(await env.DB.prepare("SELECT 1 FROM condition_reports WHERE booking_id = ? AND kind = 'return'").bind(id).first())) fail(400, "return_check_needed");
   const amount = Math.round(Number(v.amount) * 100);
   const reason = str(v.reason, 1000);
   if (!(amount > 0)) fail(400, "bad_amount");

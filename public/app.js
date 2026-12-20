@@ -1389,7 +1389,7 @@ function handPay(b, role) {
 }
 
 // ---------- Caution bloquée par carte ----------
-function depBlock(b, role, o) {
+function depBlock(b, role, o, ret) {
   if (!b.deposit_hold || !["accepted", "completed"].includes(b.status)) return "";
   const s = b.deposit_status, amt = money(b.deposit);
   const when = (iso) => new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -1413,33 +1413,43 @@ function depBlock(b, role, o) {
   if (s === "held" && b.status === "completed") return `<div class="pay-box dep-decide"><p class="pay-head"><b>${t("dep.decide.t")}</b><strong>${amt}</strong></p>
     <p class="small">${b.deposit_release_at ? t("dep.decide.d", { d: when(b.deposit_release_at) }) : t("dep.decide.d0")}</p>
     <button class="btn btn-ink wide" id="dep-release">${icon("check")}${t("dep.release")}</button>
-    <details class="dep-more"><summary>${t("dep.claim.open")}</summary>
+    ${!ret ? `<p class="small muted dep-proof">${icon("camera")}${t("dep.claim.proof")}</p>` : `<details class="dep-more"><summary>${t("dep.claim.open")}</summary>
       <form id="dep-claim" class="form">
         ${field(t("dep.claim.amount", { a: amt }), `<div class="input-suffix"><input name="amount" type="number" min="1" max="${b.deposit / 100}" step="0.01" required inputmode="decimal"><span>€</span></div>`)}
         ${field(t("dep.claim.reason"), `<textarea name="reason" rows="3" minlength="10" maxlength="1000" required placeholder="${t("dep.claim.reason.ph")}"></textarea>`)}
         <p class="small muted">${t("dep.claim.help")}</p>
         <button class="btn btn-danger wide">${t("dep.claim.send")}</button>
-      </form></details></div>`;
+      </form></details>`}</div>`;
   return "";
 }
 
 // ---------- Réservation ----------
 // ---------- État des lieux en photos ----------
 const checkPhotoUrl = (id, kind, f) => `/api/bookings/${id}/checks/${kind}/${f}`;
-function checkCard(id, c, o) {
+// Jour (Bruxelles) d'un horodatage, pour repérer un état des lieux fait en retard.
+const dayOf = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date(iso));
+const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 864e5);
+function checkCard(id, c, o, b) {
   const when = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(c.created_at));
+  const hm = (iso) => new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  // Fait plus d'un jour après le retrait (ou après la fin, pour le retour) : on le montre.
+  const late = daysBetween(c.kind === "pickup" ? b.start_day : b.end_day, dayOf(c.created_at));
+  const times = c.photo_times || [];
   return `<article class="chk chk-${c.ok ? "ok" : "issues"}">
     <div class="chk-head"><h3>${icon("camera")}${t("chk." + c.kind + ".t")}</h3><span class="st ${c.ok ? "st-accepted" : "st-lm"}">${icon(c.ok ? "check" : "edit")}${t(c.ok ? "chk.st.ok" : "chk.st.issues")}</span></div>
     <p class="small muted">${c.author_id === S.me.id ? t("chk.by_me", { d: when }) : t("chk.by", { n: esc(o.name.split(" ")[0]), d: when })}</p>
     ${c.remarks ? `<blockquote class="chk-rem">${esc(c.remarks).replace(/\n/g, "<br>")}</blockquote>` : ""}
-    <div class="chk-photos">${c.photos.map((f) => `<a class="chk-ph" target="_blank" rel="noopener" data-src="${checkPhotoUrl(id, c.kind, f)}"><img alt="" data-src="${checkPhotoUrl(id, c.kind, f)}"></a>`).join("")}</div>
+    ${late > 1 ? `<p class="chk-late">${icon("clock")}${t(c.kind === "pickup" ? "chk.late.pickup" : "chk.late.return", { n: late })}</p>` : ""}
+    <div class="chk-photos">${c.photos.map((f, i) => `<a class="chk-ph" target="_blank" rel="noopener" data-src="${checkPhotoUrl(id, c.kind, f)}"><img alt="" data-src="${checkPhotoUrl(id, c.kind, f)}">${times[i] ? `<time>${hm(times[i])}</time>` : ""}</a>`).join("")}</div>
+    ${c.seal ? `<p class="chk-seal ${c.intact === false ? "bad" : ""}">${icon("lock")}<span>${c.intact === false ? t("chk.seal.bad") : t("chk.seal", { s: c.seal.replace(/(.{4})(?=.)/g, "$1 ") })}</span></p>` : ""}
   </article>`;
 }
 function checkForm(kind, open = true) {
   const inner = `<p class="chk-lead">${t("chk." + kind + ".lead")}</p>
+    <p class="chk-only">${icon("lock")}<span>${t("chk.only." + kind)}</span></p>
     <form class="form chk-form" data-kind="${kind}" novalidate>
       <fieldset><legend>${t("chk.photos")}</legend><p class="small muted">${t("chk.photos.help")}</p>
-        <div class="chk-grid"><label class="chk-add">${icon("camera")}<span>${t("chk.add")}</span><input type="file" accept="image/*" multiple hidden></label></div></fieldset>
+        <div class="chk-grid"><label class="chk-add">${icon("camera")}<span>${t("chk.add")}</span><input type="file" accept="image/*" capture="environment" hidden></label></div></fieldset>
       <fieldset class="chk-state"><legend>${t("chk.state")}</legend>
         <label class="chk-opt"><input type="radio" name="ok" value="1" checked><span>${icon("check")}${t("chk.ok")}</span></label>
         <label class="chk-opt"><input type="radio" name="ok" value="0"><span>${icon("edit")}${t("chk.issues")}</span></label></fieldset>
@@ -1456,9 +1466,34 @@ function checksBlock(b, d, role, o, pickup, ret) {
   if (d.can_check.pickup) parts.push(checkForm("pickup"));
   else if (role === "renter" && b.status === "accepted" && !pickup && b.start_day > d.today) parts.push(`<p class="chk-note">${icon("camera")}${t("chk.soon")}</p>`);
   else if (role === "owner" && b.status === "accepted" && !pickup && b.start_day <= d.today) parts.push(`<p class="chk-note">${icon("clock")}${t("chk.wait", { n: esc(o.name.split(" ")[0]) })}</p>`);
-  if (d.checks.length) parts.push(`<section class="panel chk-list">${d.checks.map((c) => checkCard(b.id, c, o)).join("")}</section>`);
+  if (d.checks.length) parts.push(`<section class="panel chk-list">${d.checks.map((c) => checkCard(b.id, c, o, b)).join("")}</section>`);
   if (d.can_check.return) parts.push(checkForm("return", b.status === "completed"));
   return parts.join("");
+}
+// Date de prise de vue d'une photo JPEG (EXIF DateTimeOriginal), ou null si absente.
+async function shotTime(file) {
+  try {
+    const v = new DataView(await file.slice(0, 128 * 1024).arrayBuffer());
+    if (v.getUint16(0) !== 0xFFD8) return null;
+    let p = 2;
+    while (p + 4 < v.byteLength) {
+      const m = v.getUint16(p), len = v.getUint16(p + 2);
+      if (m === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+        const tf = p + 10, le = v.getUint16(tf) === 0x4949;
+        const u16 = (o) => v.getUint16(tf + o, le), u32 = (o) => v.getUint32(tf + o, le);
+        const find = (ifd, tag) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === tag) return e; } return null; };
+        const ex = find(u32(4), 0x8769); if (ex === null) return null;
+        const sub = u32(ex + 8), e = find(sub, 0x9003) ?? find(sub, 0x9004); if (e === null) return null;
+        const off = u32(e + 8); let str = "";
+        for (let i = 0; i < 19; i++) str += String.fromCharCode(v.getUint8(tf + off + i));
+        const mm = str.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)$/);
+        return mm ? new Date(+mm[1], mm[2] - 1, +mm[3], +mm[4], +mm[5], +mm[6]).getTime() : null;
+      }
+      if ((m & 0xFF00) !== 0xFF00) return null;
+      p += 2 + len;
+    }
+  } catch { /* pas d'EXIF lisible */ }
+  return null;
 }
 function wireChecks(id) {
   // Photos privées : chargées avec la session, puis affichées.
@@ -1485,6 +1520,9 @@ function wireChecks(id) {
       const files = [...input.files].slice(0, 6 - photos.length);
       input.value = "";
       for (const file of files) {
+        // Photo prise maintenant, pas une ancienne photo de la galerie.
+        const shot = await shotTime(file);
+        if (shot && Date.now() - shot > 60 * 60e3) { toast(t("chk.old_photo"), "err"); continue; }
         const p = { busy: true }; photos.push(p); paint();
         try {
           const blob = await shrink(file, 1600);
@@ -1575,7 +1613,7 @@ async function pageBooking(id, q) {
             <p class="small muted center">${t("pay.secure")}</p></div>` : ""}
           ${role === "renter" && b.paid_with === "wallet" ? `<p class="small pay-note">${icon("piggy")}${t(b.payment_status === "refunded" ? "wal.refunded" : "wal.paid_with")}</p>` : ""}
           ${handPay(b, role)}
-          ${depBlock(b, role, o)}
+          ${depBlock(b, role, o, ret)}
           ${payDue(b) && role === "owner" ? `<p class="small pay-note">${icon("clock")}${t("pay.wait_owner")}</p>` : ""}
           ${role === "owner" && b.payment_status === "paid" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_paid")}</p>` : ""}
           ${role === "owner" && b.payment_status === "transferred" ? `<p class="small pay-note">${icon("check")}${t("pay.owner_transferred")}</p>` : ""}

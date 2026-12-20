@@ -143,6 +143,16 @@ les 18 ans. Les propriétaires ne paient rien.
 - Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1`
   sur le port 8788, puis `node scripts/smoke-identity.mjs` (26 vérifications).
 
+## État des lieux scellé
+
+- **Au retrait** : seule la personne qui loue fait l'état des lieux. **Au retour** : seul le propriétaire fait le sien,
+  au plus tard 2 jours après la fin (`RETURN_DAYS` dans `src/checks.js`). Personne ne peut écrire ni modifier
+  l'état des lieux de l'autre ; les deux le voient.
+- Photos prises en direct (appareil photo du téléphone ; une photo dont la date de prise de vue a plus d'une heure
+  est refusée). Le serveur note l'heure d'envoi et l'empreinte SHA-256 de chaque photo, puis scelle l'état des lieux
+  (sceau SHA-256 sur photos, état, remarques, auteur et heure). Le sceau est revérifié à chaque affichage.
+- Un état des lieux fait en retard est signalé. Retenir une partie de la caution demande l'état des lieux au retour.
+
 ## Avis croisés (48 h)
 
 Quand une location est terminée, le loueur et le locataire reçoivent automatiquement une demande d'avis
