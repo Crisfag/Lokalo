@@ -99,10 +99,11 @@ export default {
     if (path.startsWith("/photos/")) return items.servePhoto(env, decodeURIComponent(path.slice(8)));
     if (path === "/stripe/retour") return pay.backFromStripe(url);
     if (path === "/robots.txt") return seo.robots(url);
+    if (path === "/site.webmanifest") { const r = withHeaders(await env.ASSETS.fetch(request), SECURITY); r.headers.set("content-type", "application/manifest+json"); return r; }
     if (path === "/sitemap.xml") return seo.sitemap(env, url);
     if (path === "/index.html") return Response.redirect(url.origin + "/", 301);
     // Pages du site (pas un fichier) : servies avec leur titre, leurs métadonnées et un contenu pour les robots.
-    if (!path.startsWith("/api/") && (request.method === "GET" || request.method === "HEAD") && !/\.[a-z0-9]{2,5}$/i.test(path)) {
+    if (!path.startsWith("/api/") && (request.method === "GET" || request.method === "HEAD") && !/\.[a-z0-9]{2,12}$/i.test(path)) {
       return withHeaders(await seo.servePage(request, env, url), SECURITY);
     }
     if (!path.startsWith("/api/")) return withHeaders(await env.ASSETS.fetch(request), SECURITY);
