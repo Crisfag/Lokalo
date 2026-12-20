@@ -222,7 +222,7 @@ else {
   const it2 = (await dina("/api/items", { method: "POST", json: { title: "Ponceuse orbitale", category: "diy", price_day: 9, city: "Liège", postal_code: "4000" } })).data.id;
   check((await eric(`/api/items/${it}`)).data.pay_online === false, "sans compte de virement : paiement en main propre, sans frais");
   check((await dina("/api/me/payouts")).data.account === false, "virements pas encore activés");
-  // Inscription comme sur Vinted : un formulaire dans Lokalo (identité + IBAN), sans compte Stripe à créer.
+  // Inscription comme sur Vinted : un formulaire dans Yuniid (identité + IBAN), sans compte Stripe à créer.
   const PO = { first_name: "Dina", last_name: "Lambert", dob: "1990-04-12", line1: "Rue Saint-Gilles 12", postal_code: "4000", city: "Liège", phone: "0499 11 22 33", iban: "BE68 5390 0754 7034", accept: true };
   const bad = async (patch) => (await dina("/api/me/payouts", { method: "POST", json: { ...PO, ...patch } })).data.error;
   check(await bad({ iban: "BE68 5390 0754 7035" }) === "bad_iban", "IBAN à la mauvaise clé refusé");
@@ -232,10 +232,10 @@ else {
   check(await bad({ accept: false }) === "accept_required", "conditions à accepter");
   check(!(await mock("/_calls")).some((c) => c.path === "/v1/accounts" && c.method === "POST" && c.params.email === `dina.${stamp}@exemple.be`), "rien envoyé à Stripe tant que le formulaire n'est pas bon");
   const on = await dina("/api/me/payouts", { method: "POST", json: PO });
-  check(on.status === 200 && on.data.ready === true && on.data.bank.last4 === "7034" && !on.data.url, "cagnotte active tout de suite, sans quitter Lokalo");
+  check(on.status === 200 && on.data.ready === true && on.data.bank.last4 === "7034" && !on.data.url, "cagnotte active tout de suite, sans quitter Yuniid");
   const acct = (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST").pop();
   check(acct.params.country === "BE" && acct.params["capabilities[transfers][requested]"] === "true" && acct.idem.startsWith("account-"), "compte belge créé");
-  check(acct.params["controller[stripe_dashboard][type]"] === "none" && acct.params["controller[requirement_collection]"] === "application", "aucun tableau de bord Stripe : tout se passe dans Lokalo");
+  check(acct.params["controller[stripe_dashboard][type]"] === "none" && acct.params["controller[requirement_collection]"] === "application", "aucun tableau de bord Stripe : tout se passe dans Yuniid");
   check(acct.params["individual[dob][year]"] === "1990" && acct.params["individual[address][postal_code]"] === "4000" && acct.params["individual[phone]"] === "+32499112233", "identité transmise");
   check(acct.params["external_account[account_number]"] === "BE68539007547034" && acct.params["tos_acceptance[date]"], "IBAN et acceptation des conditions transmis");
   check((await dina("/api/me/payouts", { method: "POST", json: PO })).status === 200 && (await mock("/_calls")).filter((c) => c.path === "/v1/accounts" && c.method === "POST" && c.params.email === acct.params.email).length === 1, "pas de second compte");
@@ -278,7 +278,7 @@ else {
   check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
   await new Promise((r) => setTimeout(r, 400));
   const tr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === k1.data.id);
-  check(tr.length === 1 && tr[0].params.amount === "1000" && tr[0].params.destination === acct.res.id && tr[0].params.source_transaction.startsWith("ch_"), "10 € virés à Dina, Lokalo garde 0,70 €");
+  check(tr.length === 1 && tr[0].params.amount === "1000" && tr[0].params.destination === acct.res.id && tr[0].params.source_transaction.startsWith("ch_"), "10 € virés à Dina, Yuniid garde 0,70 €");
   check((await dina(`/api/bookings/${k1.data.id}`)).data.booking.payment_status === "transferred", "statut : viré");
 
   // Demande acceptée, payée, puis annulée : remboursement complet.

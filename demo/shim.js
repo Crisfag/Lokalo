@@ -1,9 +1,9 @@
-// Démo de Lokalo dans le navigateur : le vrai code du serveur (worker) tourne ici,
+// Démo de Yuniid dans le navigateur : le vrai code du serveur (worker) tourne ici,
 // sur une base SQLite (sql.js) gardée dans ce navigateur. Les paiements Stripe sont simulés.
-// Construit par demo/build.mjs, qui fournit LOKALO_DEMO (migrations, version) et __lokaloWorker.
+// Construit par demo/build.mjs, qui fournit YUNIID_DEMO (migrations, version) et __yuniidWorker.
 (() => {
 "use strict";
-const ORIGIN = "https://lokalo.demo";
+const ORIGIN = "https://yuniid.demo";
 const STRIPE = "https://stripe.demo";
 const WHSEC = "whsec_demo";
 const ENV_VARS = { FEE_PERCENT: "7", PUBLIC_ORIGIN: "", EMAIL_FROM: "", STRIPE_SECRET_KEY: "sk_demo", STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_API_BASE: STRIPE };
@@ -15,7 +15,7 @@ const idb = (() => {
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
     try {
-      const r = indexedDB.open("lokalo-demo", 1);
+      const r = indexedDB.open("yuniid-demo", 1);
       r.onupgradeneeded = () => r.result.createObjectStore("kv");
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     } catch (e) { rej(e); }
@@ -126,7 +126,7 @@ let ST = { n: 0, accounts: {}, links: {}, sessions: {}, intents: {}, customers: 
 // Cagnotte : solde de chaque compte (dans la démo, les gains sont disponibles tout de suite).
 const bal = (a) => ((ST.balances ||= {})[a] ||= { available: 0, pending: 0 });
 const sid = (p) => `${p}_demo${(++ST.n).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-// Comptes « contrôlés » par Lokalo : identité + IBAN saisis dans le site.
+// Comptes « contrôlés » par Yuniid : identité + IBAN saisis dans le site.
 // Un nom de famille contenant « doc » simule la demande d'une pièce d'identité.
 function applyAccount(a, p) {
   const ind = (a.individual ||= { verification: { document: {} } });
@@ -228,7 +228,7 @@ async function backTo(url) {
 // ---------- Le worker ----------
 const ctx = { waitUntil: (p) => Promise.resolve(p).catch((e) => console.error(e)), passThroughOnException() {} };
 const env = { ...ENV_VARS, DB: D1, PHOTOS: R2, ASSETS: { fetch: async () => new DResponse("", { status: 404 }) } };
-const worker = (req) => __lokaloWorker.default.fetch(req, env, ctx);
+const worker = (req) => __yuniidWorker.default.fetch(req, env, ctx);
 
 // Cookie de session du visiteur
 const jar = {
@@ -274,7 +274,7 @@ function dirty() { clearTimeout(saveT); saveT = setTimeout(save, 500); }
 async function save() { if (!sdb) return; await idb.set("db", sdb.export()); await idb.set("stripe", JSON.stringify(ST)); }
 
 // ---------- Démarrage ----------
-const VERSION = LOKALO_DEMO.version;
+const VERSION = YUNIID_DEMO.version;
 async function boot() {
   SQL = await initSqlJs({});
   const [saved, ver] = await Promise.all([idb.get("db"), idb.get("version")]);
@@ -286,7 +286,7 @@ async function boot() {
   }
   await idb.clear(); jar.set("");
   sdb = new SQL.Database();
-  for (const m of LOKALO_DEMO.migrations) sdb.exec(m);
+  for (const m of YUNIID_DEMO.migrations) sdb.exec(m);
   await seed();
   await idb.set("version", VERSION);
   await save();
@@ -311,13 +311,13 @@ const PW = "demo1234";
 async function seed() {
   const T = today();
   const people = {
-    anne: { email: "anne@demo.lokalo.be", name: "Anne Dubois", city: "Namur", postal_code: "5000", phone: "0470 12 34 56", bio: "Jardinière du dimanche, je prête volontiers ce qui dort dans mon garage.", lang: "fr", online: true, iban: "BE43068999999501" },
-    bert: { email: "bert@demo.lokalo.be", name: "Bert Peeters", city: "Gent", postal_code: "9000", phone: "0486 22 11 00", bio: "Klusser in hart en nieren.", lang: "nl" },
-    chloe: { email: "chloe@demo.lokalo.be", name: "Chloé Martin", city: "Ixelles", postal_code: "1050", phone: "0477 55 66 77", bio: "Photographe le week-end, maman en semaine.", lang: "fr", online: true, iban: "BE68539007547034" },
-    dina: { email: "dina@demo.lokalo.be", name: "Dina Lambert", city: "Liège", postal_code: "4000", phone: "0499 11 22 33", bio: "Bricoleuse, tout mon outillage est entretenu.", lang: "fr", online: true, iban: "BE71096123456769" },
-    eric: { email: "eric@demo.lokalo.be", name: "Éric Renard", city: "Liège", postal_code: "4020", phone: "0468 40 50 60", bio: "", lang: "fr", online: true, iban: "BE62510007547061" },
-    sofie: { email: "sofie@demo.lokalo.be", name: "Sofie Janssens", city: "Antwerpen", postal_code: "2000", phone: "0472 98 76 54", bio: "Altijd op avontuur.", lang: "nl" },
-    marc: { email: "marc@demo.lokalo.be", name: "Marc Lefèvre", city: "Charleroi", postal_code: "6000", phone: "0495 30 20 10", bio: "", lang: "fr" },
+    anne: { email: "anne@demo.yuniid.be", name: "Anne Dubois", city: "Namur", postal_code: "5000", phone: "0470 12 34 56", bio: "Jardinière du dimanche, je prête volontiers ce qui dort dans mon garage.", lang: "fr", online: true, iban: "BE43068999999501" },
+    bert: { email: "bert@demo.yuniid.be", name: "Bert Peeters", city: "Gent", postal_code: "9000", phone: "0486 22 11 00", bio: "Klusser in hart en nieren.", lang: "nl" },
+    chloe: { email: "chloe@demo.yuniid.be", name: "Chloé Martin", city: "Ixelles", postal_code: "1050", phone: "0477 55 66 77", bio: "Photographe le week-end, maman en semaine.", lang: "fr", online: true, iban: "BE68539007547034" },
+    dina: { email: "dina@demo.yuniid.be", name: "Dina Lambert", city: "Liège", postal_code: "4000", phone: "0499 11 22 33", bio: "Bricoleuse, tout mon outillage est entretenu.", lang: "fr", online: true, iban: "BE71096123456769" },
+    eric: { email: "eric@demo.yuniid.be", name: "Éric Renard", city: "Liège", postal_code: "4020", phone: "0468 40 50 60", bio: "", lang: "fr", online: true, iban: "BE62510007547061" },
+    sofie: { email: "sofie@demo.yuniid.be", name: "Sofie Janssens", city: "Antwerpen", postal_code: "2000", phone: "0472 98 76 54", bio: "Altijd op avontuur.", lang: "nl" },
+    marc: { email: "marc@demo.yuniid.be", name: "Marc Lefèvre", city: "Charleroi", postal_code: "6000", phone: "0495 30 20 10", bio: "", lang: "fr" },
   };
   const C = {};
   for (const [k, u] of Object.entries(people)) {
@@ -468,7 +468,7 @@ window.__demoStripePage = async (app, p) => {
     const a = ST.accounts[id];
     if (!a) return go("#/espace?tab=earnings");
     shell(L("Activer les virements", "Overschrijvingen activeren", "Turn on payouts"),
-      `<p class="lead">${L("Sur le vrai site, Stripe demande ici l'identité et l'IBAN du propriétaire. Lokalo ne les voit jamais.", "Op de echte site vraagt Stripe hier de identiteit en het IBAN van de eigenaar. Lokalo ziet die nooit.", "On the real site, Stripe asks here for the owner's identity and IBAN. Lokalo never sees them.")}</p>
+      `<p class="lead">${L("Sur le vrai site, Stripe demande ici l'identité et l'IBAN du propriétaire. Yuniid ne les voit jamais.", "Op de echte site vraagt Stripe hier de identiteit en het IBAN van de eigenaar. Yuniid ziet die nooit.", "On the real site, Stripe asks here for the owner's identity and IBAN. Yuniid never sees them.")}</p>
       <div class="demo-btns"><button class="btn btn-ink wide" data-r="ok">${icon("check")}${L("Terminer l'inscription (simulé)", "Inschrijving afronden (gesimuleerd)", "Finish signing up (simulated)")}</button>
       <button class="btn btn-ghost wide" data-r="later">${L("Plus tard", "Later", "Later")}</button></div>`);
     app.querySelectorAll("[data-r]").forEach((b) => b.onclick = async () => {
@@ -499,7 +499,7 @@ function bar() {
       <button data-reset>${L("Réinitialiser", "Opnieuw", "Reset")}</button></span>`;
     el.querySelectorAll("[data-as]").forEach((b) => b.onclick = async () => {
       b.disabled = true;
-      await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: b.dataset.as + "@demo.lokalo.be", password: PW }) });
+      await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: b.dataset.as + "@demo.yuniid.be", password: PW }) });
       await window.__lk.refreshMe(); location.hash = "#/espace"; window.__lk.route(); b.disabled = false;
     });
     el.querySelector("[data-reset]").onclick = async () => {
@@ -515,13 +515,13 @@ function bar() {
 
 // ---------- Lancement ----------
 const appEl = document.getElementById("app");
-appEl.innerHTML = `<div class="demo-load"><span class="demo-logo">lokalo</span><p>Préparation de la démo… · Demo wordt klaargezet… · Getting the demo ready…</p><div class="demo-prog"><i></i></div></div>`;
+appEl.innerHTML = `<div class="demo-load"><span class="demo-logo">yuniid</span><p>Préparation de la démo… · Demo wordt klaargezet… · Getting the demo ready…</p><div class="demo-prog"><i></i></div></div>`;
 const ready = boot();
 ready.then(() => {
   const load = (src) => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); });
   return load("art.js").then(() => load("i18n.js")).then(() => load("legal.js")).then(() => load("app.js"));
 }).then(() => bar()).catch((e) => {
   console.error(e);
-  appEl.innerHTML = `<div class="demo-load"><span class="demo-logo">lokalo</span><p>La démo n'a pas pu démarrer dans ce navigateur. Essaie de recharger la page.</p></div>`;
+  appEl.innerHTML = `<div class="demo-load"><span class="demo-logo">yuniid</span><p>La démo n'a pas pu démarrer dans ce navigateur. Essaie de recharger la page.</p></div>`;
 });
 })();

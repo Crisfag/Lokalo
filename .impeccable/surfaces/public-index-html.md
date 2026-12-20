@@ -5,7 +5,7 @@ primary_target: "public/index.html"
 related_targets: ["public/app.js","public/app.css"]
 ---
 
-# Surface brief — Lokalo (site entier)
+# Surface brief — Yuniid (site entier)
 
 Scope : toute l'application (accueil, recherche, fiche, panier, espace perso). Mode : Persuade pour l'accueil, Operate pour le reste.
 Audience : locataires et propriétaires particuliers en Belgique, surtout au téléphone. Tâche : trouver, réserver, publier, gérer.

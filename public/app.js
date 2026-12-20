@@ -1,4 +1,4 @@
-// Lokalo — application d'une seule page (routes en #/…), sans dépendance.
+// Yuniid — application d'une seule page (routes en #/…), sans dépendance.
 (() => {
 "use strict";
 
@@ -132,7 +132,7 @@ document.addEventListener("click", (e) => {
 
 // ---------- En-tête, navigation mobile, pied ----------
 function logo() {
-  return `<a class="logo" href="#/" aria-label="Lokalo, accueil"><span class="logo-bubble">lokalo</span></a>`;
+  return `<a class="logo" href="#/" aria-label="Yuniid, accueil"><span class="logo-bubble">yuniid</span></a>`;
 }
 function header() {
   const r = location.hash || "#/";
@@ -185,11 +185,11 @@ function header() {
 
   $("#ftr").innerHTML = `<div class="wrap foot">
     <div class="foot-brand">${logo()}<p>${t("footer.tag")}</p></div>
-    <nav class="foot-col" aria-label="Lokalo"><b>Lokalo</b><a href="#/explorer">${t("nav.explore")}</a><a href="#/bons-plans">${t("nav.deals")}</a><a href="#/espace/objet/nouveau">${t("nav.lend")}</a></nav>
+    <nav class="foot-col" aria-label="Yuniid"><b>Yuniid</b><a href="#/explorer">${t("nav.explore")}</a><a href="#/bons-plans">${t("nav.deals")}</a><a href="#/espace/objet/nouveau">${t("nav.lend")}</a></nav>
     <nav class="foot-col" aria-label="${t("nav.help")}"><b>${t("nav.help")}</b><a href="#/aide">${t("help.title")}</a><a href="#/aide#confiance">${t("help.trust")}</a><a href="#/aide#frais">${t("help.fees")}</a><a href="#/legal/contact">${legalT().nav.contact}</a></nav>
     <nav class="foot-col" aria-label="${legalT().title}"><b>${legalT().title}</b>${["conditions", "confidentialite", "annulation", "mentions", "donnees"].map((k) => `<a href="#/legal/${k}">${legalT().nav[k]}</a>`).join("")}</nav>
     <div class="foot-col"><b>${t("footer.lang")}</b><div class="langs">${["fr", "nl", "en"].map((l) => `<button type="button" data-lang="${l}" class="${l === S.lang ? "on" : ""}">${{ fr: "Français", nl: "Nederlands", en: "English" }[l]}</button>`).join("")}</div></div>
-  </div><div class="wrap foot-bottom"><span>© ${new Date().getFullYear()} Lokalo</span><span>${t("footer.made")}</span></div>`;
+  </div><div class="wrap foot-bottom"><span>© ${new Date().getFullYear()} Yuniid</span><span>${t("footer.made")}</span></div>`;
   $$("[data-lang]").forEach((b) => b.onclick = () => setLang(b.dataset.lang));
   paintCounts();
 }
@@ -325,6 +325,7 @@ async function pageHome() {
   <section class="hero">
     <div class="wrap hero-in">
       <div class="hero-copy">
+        <p class="slogan">${t("home.slogan")}</p>
         <h1>${t("home.title")}</h1>
         <p class="lead">${t("home.lead")}</p>
       </div>
@@ -487,7 +488,7 @@ async function pageItem(id, q) {
   const days = new Map(d.calendar.map((c) => [c.day, c]));
   const sel = { a: null, b: null };
   const tm = addDays(d.today, 1);
-  document.title = `${it.title} · Lokalo`;
+  document.title = `${it.title} · Yuniid`;
   const photos = it.photos;
   const fav = S.favs.has(id);
   app.innerHTML = `<div class="wrap page item-page">
@@ -812,7 +813,7 @@ function wireBookingActions(root, after) {
   });
 }
 
-// ---------- Paiements en ligne : inscription dans Lokalo (comme Vinted) ----------
+// ---------- Paiements en ligne : inscription dans Yuniid (comme Vinted) ----------
 // IBAN : clé de contrôle modulo 97, vérifiée avant l'envoi.
 const cleanIban = (v) => String(v || "").replace(/\s+/g, "").toUpperCase();
 function ibanOk(v) {
@@ -1589,14 +1590,14 @@ function reportHref(title, url) {
 }
 function legalFill(html) {
   const L = legalT();
-  const v = (x) => x ? esc(x) : `<mark class="todo">[${L.todo}]</mark>`;
+  const v = (x) => { if (x && typeof x === "object") x = x[S.lang] || x.fr; return x ? esc(x) : `<mark class="todo">[${L.todo}]</mark>`; };
   return html.replace(/\{(name|form|address|bce|vat|email)\}/g, (_, k) => k === "email" && COMPANY.email ? `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>` : v(COMPANY[k]))
     .replace(/\{fee\}/g, String(S.fee ?? 7));
 }
 function pageLegal(slug) {
   const L = legalT();
   if (!LEGAL_PAGES.includes(slug)) slug = "conditions";
-  document.title = `${L.nav[slug]} · Lokalo`;
+  document.title = `${L.nav[slug]} · Yuniid`;
   app.innerHTML = `<div class="wrap page legal">
     <nav class="legal-nav" aria-label="${L.title}"><b>${L.title}</b>${LEGAL_PAGES.map((k) => `<a href="#/legal/${k}" class="${k === slug ? "on" : ""}" ${k === slug ? 'aria-current="page"' : ""}>${L.nav[k]}</a>`).join("")}</nav>
     <article class="legal-doc"><h1>${L.nav[slug]}</h1><p class="small muted">${L.updated.replace("{d}", dayFmt(LEGAL_UPDATED, { day: "numeric", month: "long", year: "numeric" }))}</p>${legalFill(L[slug])}</article>
@@ -1611,7 +1612,7 @@ async function route() {
   const q = new URLSearchParams(qs || "");
   const p = path.split("/").filter(Boolean);
   document.documentElement.lang = S.lang;
-  document.title = "Lokalo · " + t("meta.title");
+  document.title = "Yuniid · " + t("meta.title");
   header();
   window.scrollTo(0, 0);
   document.body.dataset.page = p[0] || "home";

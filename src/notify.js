@@ -18,8 +18,8 @@ const T = {
     message: ["Nouveau message de {actor}", "{actor} t'a écrit à propos de « {item} »."],
     review: ["Nouvel avis de {actor}", "{actor} a laissé un avis après la location de « {item} »."],
     paid: ["Paiement reçu : « {item} »", "{actor} a payé la location de « {item} ». L'argent arrive dans ta cagnotte le lendemain de la fin de la location."],
-    reset: ["Réinitialiser ton mot de passe Lokalo", "Pour choisir un nouveau mot de passe, ouvre ce lien (valable 1 heure) :"],
-    open: "Ouvrir sur Lokalo", footer: "Tu reçois cet e-mail car tu as un compte Lokalo. Tu peux couper ces e-mails dans ton profil.",
+    reset: ["Réinitialiser ton mot de passe Yuniid", "Pour choisir un nouveau mot de passe, ouvre ce lien (valable 1 heure) :"],
+    open: "Ouvrir sur Yuniid", footer: "Tu reçois cet e-mail car tu as un compte Yuniid. Tu peux couper ces e-mails dans ton profil.",
   },
   nl: {
     check_pickup: ["Staat bij ophalen: « {item} »", "{actor} heeft « {item} » bij het ophalen gefotografeerd en bevestigt dat het perfect werkt."],
@@ -37,8 +37,8 @@ const T = {
     message: ["Nieuw bericht van {actor}", "{actor} schreef je over « {item} »."],
     review: ["Nieuwe review van {actor}", "{actor} gaf een review na het huren van « {item} »."],
     paid: ["Betaling ontvangen: « {item} »", "{actor} heeft de huur van « {item} » betaald. Het geld komt de dag na het einde van de huur in je spaarpot."],
-    reset: ["Je Lokalo-wachtwoord opnieuw instellen", "Open deze link om een nieuw wachtwoord te kiezen (1 uur geldig):"],
-    open: "Openen op Lokalo", footer: "Je krijgt deze e-mail omdat je een Lokalo-account hebt. Je kan deze e-mails uitzetten in je profiel.",
+    reset: ["Je Yuniid-wachtwoord opnieuw instellen", "Open deze link om een nieuw wachtwoord te kiezen (1 uur geldig):"],
+    open: "Openen op Yuniid", footer: "Je krijgt deze e-mail omdat je een Yuniid-account hebt. Je kan deze e-mails uitzetten in je profiel.",
   },
   en: {
     check_pickup: ["Pickup check: “{item}”", "{actor} photographed “{item}” at pickup and confirms it's in perfect working order."],
@@ -56,8 +56,8 @@ const T = {
     cancelled: ["Booking cancelled: “{item}”", "{actor} cancelled the booking for “{item}”."],
     message: ["New message from {actor}", "{actor} wrote to you about “{item}”."],
     review: ["New review from {actor}", "{actor} left a review after renting “{item}”."],
-    reset: ["Reset your Lokalo password", "To choose a new password, open this link (valid for 1 hour):"],
-    open: "Open on Lokalo", footer: "You're getting this email because you have a Lokalo account. You can turn these emails off in your profile.",
+    reset: ["Reset your Yuniid password", "To choose a new password, open this link (valid for 1 hour):"],
+    open: "Open on Yuniid", footer: "You're getting this email because you have a Yuniid account. You can turn these emails off in your profile.",
   },
 };
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
@@ -68,7 +68,7 @@ export async function sendEmail(env, to, lang, kind, vars, link) {
   const d = T[lang] || T.fr;
   const [subject, line] = d[kind].map((s) => fill(s, vars));
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#141414">
-    <div style="display:inline-block;background:#FFD21A;border:2px solid #141414;border-radius:14px;padding:4px 14px;font-weight:800;font-size:20px">lokalo</div>
+    <div style="display:inline-block;background:#FFD21A;border:2px solid #141414;border-radius:14px;padding:4px 14px;font-weight:800;font-size:20px">yuniid</div>
     <p style="font-size:16px;line-height:1.5;margin:24px 0">${esc(line)}</p>
     <a href="${esc(link)}" style="display:inline-block;background:#141414;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:99px">${esc(d.open)}</a>
     <p style="font-size:12px;color:#6b6b6b;margin-top:32px">${esc(d.footer)}</p></div>`;

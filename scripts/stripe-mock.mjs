@@ -1,5 +1,5 @@
 // Faux Stripe pour les tests locaux : node scripts/stripe-mock.mjs [port]
-// Répond aux appels que Lokalo fait à l'API Stripe et garde la trace des appels (GET /_calls).
+// Répond aux appels que Yuniid fait à l'API Stripe et garde la trace des appels (GET /_calls).
 // À lancer avec : npx wrangler dev --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 import http from "node:http";
 
@@ -12,7 +12,7 @@ const idem = {};
 let n = 0;
 const id = (p) => `${p}_mock${(++n).toString(36)}${Date.now().toString(36)}`;
 
-// Compte « contrôlé » par Lokalo : on recalcule ce que Stripe demanderait encore.
+// Compte « contrôlé » par Yuniid : on recalcule ce que Stripe demanderait encore.
 // Un nom de famille contenant « doc » simule une vérification par pièce d'identité.
 function applyAccount(a, p) {
   const ind = (a.individual ||= { verification: { document: {} } });

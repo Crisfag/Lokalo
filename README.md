@@ -1,4 +1,4 @@
-# Lokalo — location de matériel entre particuliers en Belgique
+# Yuniid — location de matériel entre particuliers en Belgique
 
 Plateforme complète pour louer le matériel de ses voisins (bricolage, jardin, fête,
 déménagement…) ou mettre le sien en location. Site en FR / NL / EN, pensé d'abord pour
@@ -49,7 +49,7 @@ et un espace R2 pour les photos.
 
 Le propriétaire reçoit le prix qu'il fixe. Les frais (`FEE_PERCENT`, 7 %) s'ajoutent au
 total payé par la personne qui loue, **seulement quand le paiement se fait en ligne**.
-Un objet payé en main propre ne coûte rien : Lokalo ne pourrait pas encaisser ces frais.
+Un objet payé en main propre ne coûte rien : Yuniid ne pourrait pas encaisser ces frais.
 Minimum : les frais couvrent toujours au moins 150 % des frais Stripe d'une carte européenne
 (1,5 % + 0,25 €), soit 0,50 € pour une location de 5 € ; au-delà d'environ 8 €, les 7 % suffisent
 (`minServiceFee` dans `src/util.js`).
@@ -68,24 +68,24 @@ Comme pour une trottinette partagée :
 
 Fonctionnement :
 - Le propriétaire active ses paiements en ligne depuis Mon espace → Cagnotte, comme sur Vinted :
-  un formulaire dans Lokalo (nom, date de naissance, adresse, téléphone, IBAN vérifié par sa clé),
-  sans compte Stripe à créer ni site à quitter. Lokalo crée pour lui un compte Stripe « contrôlé »
-  (`controller` : pas de tableau de bord Stripe, Lokalo recueille les infos demandées par la loi).
-  Si la vérification l'exige, Lokalo demande ensuite une photo recto verso de la carte d'identité,
+  un formulaire dans Yuniid (nom, date de naissance, adresse, téléphone, IBAN vérifié par sa clé),
+  sans compte Stripe à créer ni site à quitter. Yuniid crée pour lui un compte Stripe « contrôlé »
+  (`controller` : pas de tableau de bord Stripe, Yuniid recueille les infos demandées par la loi).
+  Si la vérification l'exige, Yuniid demande ensuite une photo recto verso de la carte d'identité,
   envoyée directement à Stripe (`/v1/files`). L'IBAN se modifie depuis la cagnotte.
 - Dès que ses virements sont actifs, ses objets se paient en ligne. Avant, en main propre.
 - Réservation confirmée → la personne qui loue a 24 h pour payer (3 h si la location
   commence aujourd'hui ou demain). Sans paiement, les dates se libèrent toutes seules.
 - Les coordonnées s'affichent une fois le paiement reçu.
-- Lokalo garde l'argent pendant la location, puis vire le prix dans la cagnotte du
-  propriétaire le lendemain de la fin (tâche planifiée toutes les heures). Les frais restent à Lokalo.
+- Yuniid garde l'argent pendant la location, puis vire le prix dans la cagnotte du
+  propriétaire le lendemain de la fin (tâche planifiée toutes les heures). Les frais restent à Yuniid.
 - Annulation avant le virement : remboursement complet, frais compris.
 - Cagnotte : les comptes Stripe sont ouverts sans virement automatique vers la banque
   (« manual payouts » ; les comptes plus anciens passent en manuel à la première visite).
-  Les gains s'accumulent donc sur le compte Stripe du propriétaire, à son nom : Lokalo ne
+  Les gains s'accumulent donc sur le compte Stripe du propriétaire, à son nom : Yuniid ne
   garde pas cet argent, ce qui évite d'avoir à être un établissement de paiement. Ensuite :
   - « Virer sur mon compte » envoie tout le disponible vers son IBAN (virement Stripe) ;
-  - « Payer avec ma cagnotte » règle une location : Lokalo prélève le montant sur son compte
+  - « Payer avec ma cagnotte » règle une location : Yuniid prélève le montant sur son compte
     Stripe (« account debit », possible pour les comptes connectés de l'Espace économique européen),
     puis la suite est la même qu'un paiement par carte. Annulation : l'argent revient dans la cagnotte.
   - Stripe limite la durée pendant laquelle un solde peut rester sans virement : au-delà, il
@@ -129,8 +129,8 @@ Sans `STRIPE_SECRET_KEY`, le site fonctionne comme avant : tout se paie en main 
 ## E-mails
 
 Nouvelle demande, réponse, annulation, message, avis, mot de passe oublié : envoyés via
-Resend si une clé est présente. Renseigner `EMAIL_FROM` (ex. `Lokalo <bonjour@ton-domaine.be>`)
-et `PUBLIC_ORIGIN` (ex. `https://lokalo.be`) dans `wrangler.toml`, puis :
+Resend si une clé est présente. Renseigner `EMAIL_FROM` (ex. `Yuniid <bonjour@ton-domaine.be>`)
+et `PUBLIC_ORIGIN` (ex. `https://yuniid.be`) dans `wrangler.toml`, puis :
 ```
 npx wrangler secret put RESEND_API_KEY
 ```
@@ -160,7 +160,7 @@ puis le serveur avec :
 ```
 npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
-Le test complet passe alors à 194 vérifications (inscription aux virements dans Lokalo, IBAN, pièce d'identité, paiement
+Le test complet passe alors à 194 vérifications (inscription aux virements dans Yuniid, IBAN, pièce d'identité, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
 
 ## Mise en ligne (une commande par bloc)
@@ -178,7 +178,7 @@ npm run db:remote
 ```
 npm run deploy
 ```
-Le site est alors en ligne sur `https://lokalo.<ton-compte>.workers.dev`.
+Le site est alors en ligne sur `https://yuniid.<ton-compte>.workers.dev`.
 Il est en ligne sur https://lokalo.littledreamphotos-be.workers.dev (base D1 `lokalo-ue` et photos R2 `lokalo-photos` en **juridiction UE** : stockées et traitées dans
 l'Union européenne ; polices hébergées par le site, aucun service tiers chargé dans les pages).
 
@@ -190,7 +190,7 @@ tant qu'un champ est vide, il s'affiche en rouge « à compléter ». Textes à 
 Si l'envoi des fichiers du site échoue (« Asset upload failed … 401 », par exemple derrière un relais
 qui réécrit l'en-tête Authorization), `npm run deploy:embed` intègre les fichiers de `public/` dans
 le Worker et déploie sans envoi séparé. Pour un nom de
-domaine à toi, ajoute-le dans Cloudflare → Workers → lokalo → Domaines.
+domaine à toi, ajoute-le dans Cloudflare → Workers → yuniid → Domaines.
 
 Après une mise à jour qui ajoute une migration (dossier `migrations/`), relancer
 `npm run db:remote` avant `npm run deploy`.

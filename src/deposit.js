@@ -20,7 +20,7 @@ async function tell(env, b, userId, kind, actorId) {
     env.DB.prepare("SELECT title FROM items WHERE id = ?").bind(b.item_id).first(),
     actorId ? env.DB.prepare("SELECT name FROM users WHERE id = ?").bind(actorId).first() : null,
   ]);
-  await notify(env, { userId, kind, bookingId: b.id, actor: actor ? actor.name.split(" ")[0] : "Lokalo", item: it ? it.title : "" });
+  await notify(env, { userId, kind, bookingId: b.id, actor: actor ? actor.name.split(" ")[0] : "Yuniid", item: it ? it.title : "" });
 }
 
 async function customerOf(env, user) {
@@ -48,7 +48,7 @@ export async function saveCard(request, env, id) {
     locale: ["fr", "nl", "en"].includes(user.lang) ? user.lang : "fr",
     client_reference_id: b.id,
     metadata: { booking_id: b.id, kind: "deposit" },
-    setup_intent_data: { metadata: { booking_id: b.id, kind: "deposit" }, description: `Lokalo caution ${b.id}` },
+    setup_intent_data: { metadata: { booking_id: b.id, kind: "deposit" }, description: `Yuniid caution ${b.id}` },
     success_url: `${origin}/stripe/retour?vers=reservation&id=${b.id}&caution=1`,
     cancel_url: `${origin}/stripe/retour?vers=reservation&id=${b.id}`,
   }, `deposit-card-${b.id}-${Math.floor(Date.now() / 60000)}`);
@@ -78,7 +78,7 @@ async function placeHold(env, b) {
     const pi = await stripe(env, "POST", "/v1/payment_intents", {
       amount: b.deposit, currency: "eur", customer: cust.stripe_customer, payment_method: b.deposit_pm,
       payment_method_types: ["card"], capture_method: "manual", confirm: true, off_session: true,
-      description: `Lokalo caution ${b.id}`, transfer_group: `booking_${b.id}`, metadata: { booking_id: b.id, kind: "deposit" },
+      description: `Yuniid caution ${b.id}`, transfer_group: `booking_${b.id}`, metadata: { booking_id: b.id, kind: "deposit" },
     }, `hold-${b.id}-${b.deposit_held_at || "first"}`);
     if (pi.status !== "requires_capture") throw new Error("hold_" + pi.status);
     const old = b.deposit_status === "held" ? b.deposit_intent : null;

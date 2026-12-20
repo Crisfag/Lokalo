@@ -1,4 +1,4 @@
-/* Lokalo : place de marché claire, touche « ligne claire ». Mobile d'abord. */
+/* Yuniid : place de marché claire, touche « ligne claire ». Mobile d'abord. */
 :root {
   --ink: #141414; --ink-2: #4A4A4A; --ink-3: #6E6E6E; --line: #E7E5E0; --line-2: #D6D3CC;
   --bg: #FFFFFF; --bg-2: #F7F6F3; --bg-3: #EFEDE8;
@@ -93,6 +93,7 @@ p { margin: 0; text-wrap: pretty; }
 .logo-bubble { position: relative; display: inline-block; font: 800 1.45rem/1 var(--font-bd); letter-spacing: -.01em; background: var(--sun); color: var(--ink); padding: 7px 14px 4px; border: 2.5px solid var(--ink); border-radius: 14px; transform: rotate(-2deg); transition: transform .2s var(--ease); }
 .logo-bubble::after { content: ""; position: absolute; left: 14px; bottom: -9px; width: 12px; height: 12px; background: var(--sun); border-right: 2.5px solid var(--ink); border-bottom: 2.5px solid var(--ink); transform: skewY(35deg) rotate(10deg); }
 .logo:hover .logo-bubble { transform: rotate(0deg); }
+.hero .slogan { display: inline-block; margin: 0 0 12px; font: 700 .95rem/1.2 var(--font-bd); background: var(--ink); color: var(--sun); padding: 6px 12px; border-radius: 999px; transform: rotate(-1deg); }
 .hdr-search { display: none; }
 .hdr-nav { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .hdr-link { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 999px; text-decoration: none; font-weight: 650; font-size: .95rem; }
@@ -955,7 +956,7 @@ details.chk-panel > summary > span { display: flex; gap: 10px; align-items: cent
 details.chk-panel[open] > summary { margin-bottom: 10px; }
 details.chk-panel[open] > summary > .ic { transform: rotate(180deg); }
 
-/* Inscription aux paiements, dans Lokalo */
+/* Inscription aux paiements, dans Yuniid */
 .payouts-form .panel-head > .ic, .payouts-document .panel-head > .ic { background: var(--sun); }
 .payouts-verifying .panel-head > .ic { background: var(--sky, #bfe3ff); }
 .po-form { gap: 12px; }

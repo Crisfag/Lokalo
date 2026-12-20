@@ -1,3 +1,4 @@
+# Le site s'appelle Yuniid ; les noms techniques (worker, base, photos) gardent « lokalo » pour ne rien casser.
 name = "lokalo"
 main = "src/index.js"
 compatibility_date = "2025-06-01"

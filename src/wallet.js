@@ -1,7 +1,7 @@
 // Cagnotte : les gains de location s'accumulent sur le compte Stripe du loueur (virements manuels).
-// Lokalo ne garde pas cet argent : il est chez Stripe, au nom du loueur, qui peut :
+// Yuniid ne garde pas cet argent : il est chez Stripe, au nom du loueur, qui peut :
 // - le virer vers son compte bancaire en un clic (virement Stripe vers son IBAN) ;
-// - payer une location avec (Lokalo prélève alors le montant sur son compte Stripe).
+// - payer une location avec (Yuniid prélève alors le montant sur son compte Stripe).
 import { json, fail, uid, nowIso } from "./util.js";
 import { requireUser } from "./auth.js";
 import { notify } from "./notify.js";
@@ -62,7 +62,7 @@ export async function payout(request, env) {
   if (available < MIN_PAYOUT) fail(400, "wallet_empty");
   const id = uid();
   const p = await stripe(env, "POST", "/v1/payouts", {
-    amount: available, currency: "eur", description: "Lokalo", metadata: { user_id: user.id, lokalo_id: id },
+    amount: available, currency: "eur", description: "Yuniid", metadata: { user_id: user.id, yuniid_id: id },
   }, `payout-${user.id}-${available}-${Math.floor(Date.now() / 60000)}`, row.stripe_account);
   await env.DB.prepare("INSERT OR IGNORE INTO payouts (id, user_id, amount, stripe_id, created_at) VALUES (?,?,?,?,?)")
     .bind(id, user.id, available, p.id, nowIso()).run();
@@ -84,7 +84,7 @@ export async function payWithWallet(request, env, id) {
   if (available < amount) fail(400, "wallet_short");
   // Prélèvement sur le compte Stripe de la personne qui loue (« account debit »).
   const ch = await stripe(env, "POST", "/v1/charges", {
-    amount, currency: "eur", source: row.stripe_account, description: `Lokalo ${b.id}`,
+    amount, currency: "eur", source: row.stripe_account, description: `Yuniid ${b.id}`,
     transfer_group: `booking_${b.id}`, metadata: { booking_id: b.id, kind: "wallet" },
   }, `wallet-${b.id}`);
   const r = await env.DB.prepare(`UPDATE bookings SET payment_status = 'paid', paid_with = 'wallet', charge_id = ?, paid_at = ?, updated_at = ?

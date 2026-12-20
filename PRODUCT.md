@@ -29,7 +29,7 @@ La dernière minute comme mécanisme central : un objet libre demain que personn
 - Ouvert : location à l'heure / demi-journée (évoquée, non décidée).
 
 ## Brand Commitments
-- Nom : **Lokalo** (confirmé).
+- Nom : **Yuniid** (confirmé).
 - Tutoiement, ton de voisin, simple et direct.
 
 ## Evidence on Hand

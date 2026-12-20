@@ -1,5 +1,5 @@
 ---
-name: Lokalo
+name: Yuniid
 description: Location de matériel entre voisins, partout en Belgique ; place de marché claire signée à la ligne claire.
 colors:
   ink: "#141414"
@@ -207,13 +207,13 @@ components:
     padding: "10px 14px"
 ---
 
-# Design System: Lokalo
+# Design System: Yuniid
 
 ## Overview
 
 **Creative North Star : « La place du village en ligne claire »**
 
-Lokalo est d'abord une place de marché familière : fond blanc, photos 4:3 sans cadre, grande recherche, prix lisibles. On comprend quoi, où, combien et quand avant de remarquer le dessin. La bande dessinée belge n'arrive que là où l'écran respire : logo-bulle, bandeau d'accueil jaune, illustrations de catégories, pastilles de promo, bulles des états vides, bouton « proposer ». Elle signe les moments vides ou festifs ; elle ne décore jamais la lecture.
+Yuniid est d'abord une place de marché familière : fond blanc, photos 4:3 sans cadre, grande recherche, prix lisibles. On comprend quoi, où, combien et quand avant de remarquer le dessin. La bande dessinée belge n'arrive que là où l'écran respire : logo-bulle, bandeau d'accueil jaune, illustrations de catégories, pastilles de promo, bulles des états vides, bouton « proposer ». Elle signe les moments vides ou festifs ; elle ne décore jamais la lecture.
 
 Le poids « BD » tient à trois moyens seulement : le trait d'encre de 2,5 px, les aplats francs et une légère rotation. Pas d'ombre portée dure, pas de dégradé, pas de texture. Tout le reste est un standard du marché soigné : densité réglable (grandes vignettes, compactes, liste), pilules arrondies, gris chauds, coins de 16 px. Le téléphone est la cible première : barre d'onglets en bas, cibles tactiles de 44 à 48 px, défilements horizontaux pour les catégories et les bons plans.
 

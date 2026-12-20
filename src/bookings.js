@@ -119,7 +119,7 @@ export async function get(request, env, id) {
   const b = await env.DB.prepare(`${LIST} WHERE b.id = ?2`).bind(user.id, id).first();
   const otherId = role === "owner" ? b.renter_id : b.owner_id;
   // Téléphone (seulement si le membre l'a mis dans son profil) : une fois la réservation acceptée et, si elle se paie en ligne, payée.
-  // L'adresse e-mail n'est jamais montrée à l'autre membre : on passe par la messagerie de Lokalo.
+  // L'adresse e-mail n'est jamais montrée à l'autre membre : on passe par la messagerie de Yuniid.
   const confirmed = ["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed";
   const [other, messages, myReview, theirReview, checks] = await Promise.all([
     env.DB.prepare("SELECT id, name, city, phone, avatar FROM users WHERE id = ?").bind(otherId).first(),

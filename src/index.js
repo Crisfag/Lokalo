@@ -1,4 +1,4 @@
-// Lokalo — Worker unique : API sous /api, photos sous /photos, site statique (public/) pour le reste.
+// Yuniid — Worker unique : API sous /api, photos sous /photos, site statique (public/) pour le reste.
 import { json, HttpError } from "./util.js";
 import * as auth from "./auth.js";
 import * as items from "./items.js";

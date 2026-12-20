@@ -1,10 +1,10 @@
 // Paiement en ligne avec Stripe : carte et Bancontact.
 //
 // Modèle « paiement séparé du virement » (Stripe Connect, comptes Express) :
-// 1. le propriétaire active les paiements dans Lokalo (nom, adresse, IBAN) ; Lokalo lui ouvre un compte Stripe invisible ;
+// 1. le propriétaire active les paiements dans Yuniid (nom, adresse, IBAN) ; Yuniid lui ouvre un compte Stripe invisible ;
 // 2. la personne qui loue paie sur la page sécurisée de Stripe (prix + frais de service), ou avec sa cagnotte ;
-// 3. Lokalo garde l'argent pendant la location ;
-// 4. le lendemain de la fin, Lokalo vire le prix dans la cagnotte du propriétaire (son compte Stripe) et garde les frais ;
+// 3. Yuniid garde l'argent pendant la location ;
+// 4. le lendemain de la fin, Yuniid vire le prix dans la cagnotte du propriétaire (son compte Stripe) et garde les frais ;
 // 5. le propriétaire vire sa cagnotte vers sa banque quand il veut (voir wallet.js).
 // Une annulation avant le virement rembourse tout.
 import { json, fail, body, str, nowIso, today, feePercent } from "./util.js";
@@ -64,10 +64,10 @@ export function paymentDeadline(startDay) {
 }
 
 // ---------- Propriétaire : paiements en ligne et cagnotte ----------
-// Comme sur Vinted : le loueur ne crée aucun compte Stripe. Il remplit un formulaire dans Lokalo
-// (nom, date de naissance, adresse, IBAN) ; Lokalo ouvre pour lui un compte Stripe « sans tableau
+// Comme sur Vinted : le loueur ne crée aucun compte Stripe. Il remplit un formulaire dans Yuniid
+// (nom, date de naissance, adresse, IBAN) ; Yuniid ouvre pour lui un compte Stripe « sans tableau
 // de bord » et lui transmet ces infos. Stripe ne demande une pièce d'identité que si la loi l'exige
-// (montants, contrôle anti-blanchiment) : Lokalo la demande alors, dans Lokalo.
+// (montants, contrôle anti-blanchiment) : Yuniid la demande alors, dans Yuniid.
 const CONTROLLER = {
   stripe_dashboard: { type: "none" }, requirement_collection: "application",
   fees: { payer: "application" }, losses: { payments: "application" },
@@ -189,7 +189,7 @@ export async function startOnboarding(request, env) {
         individual, tos_acceptance: tos, external_account: bankParams(iban),
         // Pas de virement automatique : les gains s'accumulent dans la cagnotte.
         settings: { payouts: { schedule: { interval: "manual" } } },
-        business_profile: { product_description: "Location de matériel entre particuliers sur Lokalo", mcc: "7394", url: origin || undefined },
+        business_profile: { product_description: "Location de matériel entre particuliers sur Yuniid", mcc: "7394", url: origin || undefined },
         metadata: { user_id: user.id },
       }, `account-${user.id}-${Math.floor(Date.now() / 60000)}`);
       await env.DB.prepare("UPDATE users SET stripe_account = ?, wallet_manual = 1 WHERE id = ?").bind(a.id, user.id).run();
@@ -294,7 +294,7 @@ export async function pay(request, env, id) {
         product_data: { name: `${label} : ${b.title}`.slice(0, 250), description: `${b.start_day} → ${b.end_day}` },
       },
     }],
-    payment_intent_data: { transfer_group: `booking_${b.id}`, metadata: { booking_id: b.id }, description: `Lokalo ${b.id}` },
+    payment_intent_data: { transfer_group: `booking_${b.id}`, metadata: { booking_id: b.id }, description: `Yuniid ${b.id}` },
     success_url: `${origin}/stripe/retour?vers=reservation&id=${b.id}&paye=1`,
     cancel_url: `${origin}/stripe/retour?vers=reservation&id=${b.id}`,
   }, `checkout-${b.id}-${Math.floor(now / 60000)}`);
@@ -344,7 +344,7 @@ export async function processTransfers(env) {
 
 // ---------- Webhook ----------
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-// Deux points de réception chez Stripe : événements du compte Lokalo, et événements des comptes
+// Deux points de réception chez Stripe : événements du compte Yuniid, et événements des comptes
 // des propriétaires (Connect). Chacun a sa propre clé de signature.
 async function verify(env, raw, header) {
   for (const secret of [env.STRIPE_WEBHOOK_SECRET, env.STRIPE_CONNECT_WEBHOOK_SECRET]) {
