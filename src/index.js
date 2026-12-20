@@ -83,6 +83,13 @@ export default {
     const env = { ...env0, ctx };
     const url = new URL(request.url);
     const path = url.pathname;
+    // Une seule adresse publique : www.yuniid.be et l'ancienne adresse workers.dev renvoient vers yuniid.be.
+    // L'API reste joignable partout (Stripe y envoie ses événements).
+    const home = env.PUBLIC_ORIGIN;
+    if (home && url.origin !== home && (request.method === "GET" || request.method === "HEAD") && !path.startsWith("/api/")
+        && (url.hostname === "www." + new URL(home).hostname || url.hostname.endsWith(".workers.dev"))) {
+      return Response.redirect(home + path + url.search, 301);
+    }
     if (path.startsWith("/photos/")) return items.servePhoto(env, decodeURIComponent(path.slice(8)));
     if (path === "/stripe/retour") return pay.backFromStripe(url);
     if (!path.startsWith("/api/")) return withHeaders(await env.ASSETS.fetch(request), SECURITY);

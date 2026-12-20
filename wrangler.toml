@@ -19,7 +19,7 @@ FEE_PERCENT = "7"
 #   npx wrangler secret put STRIPE_WEBHOOK_SECRET
 # Sans STRIPE_SECRET_KEY, le site reste en paiement de la main à la main.
 # Adresse publique du site (liens dans les e-mails).
-PUBLIC_ORIGIN = "https://lokalo.littledreamphotos-be.workers.dev"
+PUBLIC_ORIGIN = "https://yuniid.be"
 # E-mails (Resend) : EMAIL_FROM ici, la clé en secret :
 #   npx wrangler secret put RESEND_API_KEY
 EMAIL_FROM = ""

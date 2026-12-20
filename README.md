@@ -179,7 +179,7 @@ npm run db:remote
 npm run deploy
 ```
 Le site est alors en ligne sur `https://yuniid.<ton-compte>.workers.dev`.
-Il est en ligne sur https://lokalo.littledreamphotos-be.workers.dev (base D1 `lokalo-ue` et photos R2 `lokalo-photos` en **juridiction UE** : stockées et traitées dans
+Il est en ligne sur https://yuniid.be (l’ancienne adresse https://lokalo.littledreamphotos-be.workers.dev y renvoie ; l’API y reste joignable pour Stripe) (base D1 `lokalo-ue` et photos R2 `lokalo-photos` en **juridiction UE** : stockées et traitées dans
 l'Union européenne ; polices hébergées par le site, aucun service tiers chargé dans les pages).
 
 Pages légales (#/legal/…) : mentions légales, conditions générales, confidentialité et cookies,
