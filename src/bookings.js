@@ -2,10 +2,10 @@
 import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, quote } from "./util.js";
 import { ownerOnline, onlinePercent, paymentDeadline, refundBooking, processTransfers, stripeOn } from "./stripe.js";
 import { notify } from "./notify.js";
-import { cancelDeposit, startClaimWindow, processDeposits } from "./deposit.js";
+import { cancelDeposit, processDeposits } from "./deposit.js";
 import { requireUser } from "./auth.js";
 import { requireVerified } from "./identity.js";
-import { reportsOf, allowed as checkAllowed } from "./checks.js";
+import { reportsOf, allowed as checkAllowed, activeCode } from "./checks.js";
 import { isAvailable, promosOf } from "./items.js";
 import { REVIEW_DAYS, reviewUntil, statsOf } from "./reviews.js";
 
@@ -131,7 +131,7 @@ const LIST = `SELECT b.*, i.title AS item_title, i.photos AS item_photos, i.city
 function shape(b) {
   let photo = null;
   try { photo = JSON.parse(b.item_photos)[0] || null; } catch {}
-  const { item_photos, deposit_pm, deposit_setup_id, deposit_intent, deposit_transfer_id, checkout_id, payment_intent, charge_id, transfer_id, ...rest } = b;
+  const { item_photos, deposit_pm, deposit_setup_id, deposit_intent, deposit_transfer_id, checkout_id, payment_intent, charge_id, transfer_id, handover_code, handover_kind, handover_expires, handover_tries, ...rest } = b;
   const review_until = reviewUntil(b.end_day);
   return { ...rest, item_photo: photo, owner_name: b.owner_name.split(" ")[0], renter_name: b.renter_name.split(" ")[0],
     review_until, can_review: b.status === "completed" && !b.my_reviewed && today() <= review_until };
@@ -181,6 +181,12 @@ export async function get(request, env, id) {
     their_review: theirReview && theirReview.published ? { rating: theirReview.rating, comment: theirReview.comment } : null,
     their_review_waiting: !!(theirReview && !theirReview.published),
     checks, can_check: { pickup: checkAllowed("pickup", role, b) && !checks.some((c) => c.kind === "pickup"), return: checkAllowed("return", role, b) && !checks.some((c) => c.kind === "return") },
+    // Code de remise à montrer sur place : le propriétaire au retrait, la personne qui loue au retour.
+    can_code: {
+      pickup: role === "owner" && checkAllowed("pickup", "renter", b) && !checks.some((c) => c.kind === "pickup"),
+      return: role === "renter" && checkAllowed("return", "owner", b) && !checks.some((c) => c.kind === "return"),
+    },
+    my_code: activeCode(b, role),
   });
 }
 
@@ -216,17 +222,8 @@ export async function action(request, env, id) {
     await tell("cancelled");
     return json({ status: "cancelled", refunded });
   }
-  if (a === "complete") {
-    if (b.status !== "accepted" || b.start_day > today()) fail(400, "not_allowed");
-    if (b.payment_status === "due") fail(400, "not_paid");
-    if (b.deposit_status === "card_needed") fail(400, "deposit_card_needed");
-    // La personne qui loue confirme le retour seulement après l'état des lieux du retrait.
-    if (role === "renter" && !(await env.DB.prepare("SELECT 1 FROM condition_reports WHERE booking_id = ? AND kind = 'pickup'").bind(id).first())) fail(400, "check_needed");
-    await set("completed");
-    await startClaimWindow(env, id);
-    if (stripeOn(env) && env.ctx) env.ctx.waitUntil(processTransfers(env).catch((e) => console.error(e)));
-    return json({ status: "completed" });
-  }
+  // Le retour se confirme par l'état des lieux du propriétaire, sur place (voir checks.js).
+  if (a === "complete") fail(400, "return_check_needed");
   fail(400, "bad_action");
 }
 

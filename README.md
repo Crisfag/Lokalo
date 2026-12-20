@@ -143,15 +143,20 @@ les 18 ans. Les propriétaires ne paient rien.
 - Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1`
   sur le port 8788, puis `node scripts/smoke-identity.mjs` (26 vérifications).
 
-## État des lieux scellé
+## État des lieux sur place, scellé
 
-- **Au retrait** : seule la personne qui loue fait l'état des lieux. **Au retour** : seul le propriétaire fait le sien,
-  au plus tard 2 jours après la fin (`RETURN_DAYS` dans `src/checks.js`). Personne ne peut écrire ni modifier
-  l'état des lieux de l'autre ; les deux le voient.
-- Photos prises en direct (appareil photo du téléphone ; une photo dont la date de prise de vue a plus d'une heure
-  est refusée). Le serveur note l'heure d'envoi et l'empreinte SHA-256 de chaque photo, puis scelle l'état des lieux
-  (sceau SHA-256 sur photos, état, remarques, auteur et heure). Le sceau est revérifié à chaque affichage.
-- Un état des lieux fait en retard est signalé. Retenir une partie de la caution demande l'état des lieux au retour.
+- **Au retrait**, chez le propriétaire : seule la personne qui loue fait l'état des lieux. Elle saisit le **code de
+  remise** (6 chiffres, valable 15 min, 5 essais) que le propriétaire affiche sur son téléphone : la preuve qu'ils sont
+  ensemble.
+- **Au retour** : seul le propriétaire fait l'état des lieux, devant la personne qui rend l'objet et avec le code
+  qu'elle affiche. Il coche une case qui **certifie** l'objet rendu en parfait état de marche et de fonctionnement,
+  ou décrit les dégâts. Cet état des lieux **clôt la location** (plus de bouton « objet rendu »). Retour certifié
+  parfait : la caution est libérée aussitôt, plus de retenue possible. Sans retour fait, la location se clôt seule
+  le lendemain de la fin (`RETURN_DAYS` dans `src/checks.js` pour faire l'état des lieux encore 2 jours après).
+- Photos prises sur le moment : appareil photo du téléphone, date de prise de vue de moins de 15 min, et toutes
+  envoyées moins de 30 min avant la validation. Le serveur note l'heure et l'empreinte SHA-256 de chaque photo et
+  scelle l'état des lieux (photos, état, remarques, auteur, heure, présence, certification), revérifié à l'affichage.
+- Code : `src/checks.js` (route `POST /api/bookings/:id/handover/:kind`), migrations `0010` et `0011`.
 
 ## Avis croisés (48 h)
 

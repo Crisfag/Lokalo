@@ -1048,3 +1048,13 @@ h1 + .vbadge { margin-top: 2px; }
 .chk-late .ic { width: 14px; height: 14px; }
 .dep-proof { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; }
 .dep-proof .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+/* Remise sur place */
+.code-panel p { margin: 0 0 12px; }
+.code-big { display: flex; justify-content: center; gap: 4px; margin: 6px 0 8px !important; font-size: 2.6rem; font-weight: 800; letter-spacing: .12em; font-variant-numeric: tabular-nums; background: #fff; border: 2px solid var(--ink); border-radius: 16px; padding: 10px 8px; box-shadow: 3px 3px 0 var(--ink); }
+.code-big span { width: 14px; }
+.chk-code-in { font-size: 1.4rem; letter-spacing: .2em; font-variant-numeric: tabular-nums; text-align: center; }
+.chk-cert { margin: 4px 0 14px; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; font-weight: 600; }
+.chk-wit, .chk-cert-line { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; font-size: .9rem; }
+.chk-wit .ic, .chk-cert-line .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.chk-cert-line { font-weight: 650; padding: 8px 10px; border-radius: 12px; background: var(--green-soft); }
+.chk-cert-line.ko { background: #FFE9E6; }

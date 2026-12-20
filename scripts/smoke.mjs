@@ -20,9 +20,16 @@ function client() {
 const stamp = Date.now().toString(36);
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 // État des lieux au retrait, en une photo, tout est en ordre.
-const pickupCheck = async (c, id) => {
+// Code de remise : affiché par le propriétaire au retrait, par la personne qui loue au retour.
+const codeOf = async (c, id, kind) => (await c(`/api/bookings/${id}/handover/${kind}`, { method: "POST", json: {} })).data.code;
+const pickupCheck = async (c, owner, id) => {
   const ph = await c(`/api/bookings/${id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" });
-  return c(`/api/bookings/${id}/checks/pickup`, { method: "POST", json: { ok: true, remarks: "", photos: [ph.data.photo] } });
+  return c(`/api/bookings/${id}/checks/pickup`, { method: "POST", json: { ok: true, remarks: "", photos: [ph.data.photo], code: await codeOf(owner, id, "pickup") } });
+};
+// État des lieux au retour, sur place : le propriétaire certifie.
+const returnCheck = async (owner, renter, id, ok = true, remarks = "") => {
+  const ph = await owner(`/api/bookings/${id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" });
+  return owner(`/api/bookings/${id}/checks/return`, { method: "POST", json: { ok, remarks, photos: [ph.data.photo], certify: true, code: await codeOf(renter, id, "return") } });
 };
 const anne = client(), bert = client();
 const T = tz(), TM = add(T, 1);
@@ -102,7 +109,7 @@ await anne(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { actio
 
 // État des lieux en photos au retrait (locataire) et au retour (propriétaire).
 check((await anne(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" })).status === 400, "état des lieux au retrait : seulement la personne qui loue");
-check((await carl(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.error === "check_needed", "pas de retour confirmé sans état des lieux au retrait");
+check((await carl(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.error === "return_check_needed", "le retour ne se confirme que par l'état des lieux du propriétaire");
 check((await carl(`/api/bookings/${b3.data.id}`)).data.can_check.pickup === true, "état des lieux proposé le jour du retrait");
 const ph1 = await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" });
 const ph2 = await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" });
@@ -111,7 +118,14 @@ check((await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "
 check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: true, photos: [] } })).data.error === "check_photo_needed", "au moins une photo");
 check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: false, remarks: "", photos: [ph1.data.photo] } })).data.error === "check_remarks_needed", "défauts : remarque obligatoire");
 check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: true, photos: ["inconnue.png"] } })).data.error === "bad_image", "photo inconnue refusée");
-const ck = await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: false, remarks: "Griffure sur le côté droit, coin avant abîmé.", photos: [ph1.data.photo] } });
+const ckBody = { ok: false, remarks: "Griffure sur le côté droit, coin avant abîmé.", photos: [ph1.data.photo] };
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: ckBody })).data.error === "code_needed", "sans code de remise : refusé");
+check((await carl(`/api/bookings/${b3.data.id}/handover/pickup`, { method: "POST", json: {} })).data.error === "not_allowed", "le locataire n'affiche pas le code de retrait");
+const code3 = await codeOf(anne, b3.data.id, "pickup");
+check(/^\d{6}$/.test(code3) && (await anne(`/api/bookings/${b3.data.id}`)).data.my_code.code === code3, "Anne affiche un code de remise à 6 chiffres");
+check(!JSON.stringify((await carl(`/api/bookings/${b3.data.id}`)).data).includes(code3) && !JSON.stringify((await carl("/api/bookings?role=renter")).data).includes(code3), "le code n'est jamais envoyé à Carl");
+check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ...ckBody, code: code3 === "000000" ? "111111" : "000000" } })).data.error === "bad_code", "mauvais code refusé");
+const ck = await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ...ckBody, code: code3 } });
 check(ck.status === 201, "état des lieux au retrait validé, avec remarques");
 check((await carl(`/api/bookings/${b3.data.id}/checks/pickup`, { method: "POST", json: { ok: true, photos: [ph1.data.photo] } })).data.error === "check_done", "état des lieux non modifiable");
 const av3 = (await anne(`/api/bookings/${b3.data.id}`)).data;
@@ -127,12 +141,15 @@ check(/^[0-9A-F]{12}$/.test(av3.checks[0].seal) && av3.checks[0].intact === true
 check(av3.checks[0].photo_times.length === 1 && Math.abs(Date.parse(av3.checks[0].photo_times[0]) - Date.now()) < 120e3, "heure de la photo notée par le serveur");
 check((await carl(`/api/bookings/${b3.data.id}/checks/pickup/photo`, { method: "POST", raw: png, type: "image/png" })).data.error === "not_allowed", "plus de photo ajoutée après validation");
 check((await carl("/api/bookings?role=renter")).data.bookings.find((x) => x.id === b3.data.id).pickup_done === 1, "liste : état des lieux fait");
-check((await carl(`/api/bookings/${b3.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
 check(av3.can_check.return === true && (await carl(`/api/bookings/${b3.data.id}`)).data.can_check.return === false, "état des lieux au retour : la propriétaire seulement");
+check((await anne(`/api/bookings/${b3.data.id}/handover/return`, { method: "POST", json: {} })).data.error === "not_allowed", "la propriétaire n'affiche pas le code de retour");
 const rph = await anne(`/api/bookings/${b3.data.id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" });
-check((await anne(`/api/bookings/${b3.data.id}/checks/return`, { method: "POST", json: { ok: true, photos: [rph.data.photo] } })).status === 201, "état des lieux au retour validé");
+const rcode = await codeOf(carl, b3.data.id, "return");
+check((await anne(`/api/bookings/${b3.data.id}/checks/return`, { method: "POST", json: { ok: true, photos: [rph.data.photo], code: rcode } })).data.error === "certify_needed", "retour : case de certification obligatoire");
+check((await anne(`/api/bookings/${b3.data.id}/checks/return`, { method: "POST", json: { ok: true, photos: [rph.data.photo], code: rcode, certify: true } })).status === 201, "état des lieux au retour validé, sur place");
 const cv3 = (await carl(`/api/bookings/${b3.data.id}`)).data;
-check(cv3.checks.length === 2 && cv3.checks[1].kind === "return" && cv3.checks[1].ok === true, "Carl voit l'état au retour");
+check(cv3.booking.status === "completed", "l'état des lieux au retour clôt la location");
+check(cv3.checks.length === 2 && cv3.checks[1].kind === "return" && cv3.checks[1].ok === true && cv3.checks[1].certified === true && cv3.checks[1].witnessed === true && cv3.checks[1].intact === true, "Carl voit le retour certifié en parfait état, fait en sa présence");
 check((await carl(`/api/bookings/${b3.data.id}/review`, { method: "POST", json: { rating: 5, comment: "Anne est adorable, matériel nickel." } })).status === 201, "avis du locataire");
 check((await anne("/api/notifications")).data.notifications.some((n) => n.kind === "review_request" && n.booking_id === b3.data.id), "demande d'avis automatique à la fin de la location");
 check((await carl("/api/notifications")).data.notifications.some((n) => n.kind === "review_request" && n.booking_id === b3.data.id), "demande d'avis aussi au locataire");
@@ -277,7 +294,7 @@ else {
   check(k1.data.status === "accepted" && k1.data.payment_status === "due" && k1.data.to_pay === 1070, "réservation immédiate : 10,70 € à payer");
   const v1 = (await eric(`/api/bookings/${k1.data.id}`)).data;
   check(v1.other.phone === null && v1.booking.payment_due_at, "coordonnées masquées tant que ce n'est pas payé, échéance fixée");
-  check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.error === "not_paid", "pas de clôture sans paiement");
+  check((await dina(`/api/bookings/${k1.data.id}/handover/pickup`, { method: "POST", json: {} })).data.error === "not_allowed", "pas de remise sans paiement");
   check((await dina(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} })).status === 404, "seul le locataire paie");
   const p1 = await eric(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} });
   check(p1.status === 200 && p1.data.url.startsWith("https://checkout.stripe.test/"), "page de paiement Stripe");
@@ -289,9 +306,9 @@ else {
   check(v2.booking.payment_status === "paid" && v2.other.phone === "0499 11 22 33", "payé : coordonnées visibles");
   check((await dina("/api/notifications")).data.notifications.some((x) => x.kind === "paid"), "Dina prévenue du paiement");
   check((await eric(`/api/bookings/${k1.data.id}/pay`, { method: "POST", json: {} })).status === 400, "pas de double paiement");
-  await pickupCheck(eric, k1.data.id);
+  await pickupCheck(eric, dina, k1.data.id);
   check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "cancel" } })).data.error === "picked_up", "plus d'annulation après la remise de l'objet");
-  check((await eric(`/api/bookings/${k1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.status === "completed", "location rendue");
+  check((await returnCheck(dina, eric, k1.data.id)).status === 201 && (await eric(`/api/bookings/${k1.data.id}`)).data.booking.status === "completed", "location rendue (état des lieux au retour)");
   await new Promise((r) => setTimeout(r, 400));
   const tr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === k1.data.id);
   check(tr.length === 1 && tr[0].params.amount === "1000" && tr[0].params.destination === acct.res.id && tr[0].params.source_transaction.startsWith("ch_"), "10 € virés à Dina, Yuniid garde 0,70 €");
@@ -323,7 +340,7 @@ else {
   const ccs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params["metadata[booking_id]"] === c1.data.id).pop();
   await hook("checkout.session.completed", { ...ccs.res, payment_status: "paid", status: "complete" });
   check((await eric(`/api/bookings/${c1.data.id}`)).data.other.phone === null, "payé mais sans carte : coordonnées encore masquées");
-  check((await eric(`/api/bookings/${c1.data.id}/action`, { method: "POST", json: { action: "complete" } })).data.error === "deposit_card_needed", "pas de clôture sans carte pour la caution");
+  check((await dina(`/api/bookings/${c1.data.id}/handover/pickup`, { method: "POST", json: {} })).data.error === "not_allowed", "pas de remise sans carte pour la caution");
   const sc = await eric(`/api/bookings/${c1.data.id}/deposit-card`, { method: "POST", json: {} });
   check(sc.status === 200 && sc.data.url.startsWith("https://checkout.stripe.test/setup/"), "page Stripe d'enregistrement de carte");
   const scs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params.mode === "setup" && c.params["metadata[booking_id]"] === c1.data.id).pop();
@@ -334,14 +351,12 @@ else {
   const v3 = (await eric(`/api/bookings/${c1.data.id}`)).data;
   check(v3.booking.deposit_status === "held" && v3.other.phone === "0499 11 22 33" && v3.booking.deposit_pm === undefined, "caution bloquée, coordonnées visibles, identifiants Stripe non exposés");
   check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).data.error === "deposit_not_held", "pas de décision avant le retour");
-  await pickupCheck(eric, c1.data.id);
-  await eric(`/api/bookings/${c1.data.id}/action`, { method: "POST", json: { action: "complete" } });
+  await pickupCheck(eric, dina, c1.data.id);
+  check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 10, reason: "Mèche cassée dans le mandrin" } })).data.error === "deposit_not_held", "pas de retenue avant le retour");
+  check((await eric(`/api/bookings/${c1.data.id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" })).data.error === "not_allowed", "état des lieux au retour : seulement le propriétaire");
+  check((await returnCheck(dina, eric, c1.data.id, false, "Mèche cassée dans le mandrin")).status === 201, "retour : dégât constaté sur place");
   check((await dina(`/api/bookings/${c1.data.id}`)).data.booking.deposit_release_at > new Date().toISOString(), "retour : 48 h pour décider");
   check((await eric(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).status === 404, "seul le propriétaire décide");
-  check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 10, reason: "Mèche cassée dans le mandrin" } })).data.error === "return_check_needed", "retenue impossible sans état des lieux au retour");
-  check((await eric(`/api/bookings/${c1.data.id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" })).data.error === "not_allowed", "état des lieux au retour : seulement le propriétaire");
-  const rph = await dina(`/api/bookings/${c1.data.id}/checks/return/photo`, { method: "POST", raw: png, type: "image/png" });
-  check((await dina(`/api/bookings/${c1.data.id}/checks/return`, { method: "POST", json: { ok: false, remarks: "Mèche cassée dans le mandrin", photos: [rph.data.photo] } })).status === 201, "Dina fait l'état des lieux au retour");
   check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 60, reason: "Mèche cassée dans le mandrin" } })).data.error === "claim_too_high", "pas plus que la caution");
   check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 10, reason: "abîmé" } })).data.error === "reason_required", "raison obligatoire");
   const cl = await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 12.5, reason: "Mèche cassée dans le mandrin, remplacement 12,50 €" } });
@@ -351,6 +366,7 @@ else {
   check(cap.length === 1 && cap[0].params.amount_to_capture === "1250" && dtr.length === 1 && dtr[0].params.amount === "1250", "capture partielle et virement du montant retenu à Dina");
   check((await eric("/api/notifications")).data.notifications.some((x) => x.kind === "deposit_claimed"), "Éric prévenu, raison visible");
   check((await dina(`/api/bookings/${c1.data.id}/deposit`, { method: "POST", json: { action: "release" } })).data.error === "deposit_not_held", "décision unique");
+
 
   // Carte refusée, puis annulation.
   const fanny = client();
@@ -421,8 +437,8 @@ else {
   // Nouvelle location payée avec la cagnotte, rendue : Éric reçoit ses 5 € depuis ce prélèvement.
   const wb3 = await dina("/api/bookings", { method: "POST", json: { item_id: ei, start_day: T, end_day: T } });
   await dina(`/api/bookings/${wb3.data.id}/pay-wallet`, { method: "POST", json: {} });
-  await pickupCheck(dina, wb3.data.id);
-  await dina(`/api/bookings/${wb3.data.id}/action`, { method: "POST", json: { action: "complete" } });
+  await pickupCheck(dina, eric, wb3.data.id);
+  await returnCheck(eric, dina, wb3.data.id);
   await new Promise((r) => setTimeout(r, 400));
   const etr = (await mock("/_calls")).filter((c) => c.path === "/v1/transfers" && c.params["metadata[booking_id]"] === wb3.data.id && !c.params["metadata[kind]"]);
   check(etr.length === 1 && etr[0].params.destination === eacct && etr[0].params.amount === "500" && etr[0].params.source_transaction.startsWith("py_"), "5 € virés dans la cagnotte d'Éric");
@@ -434,6 +450,19 @@ else {
   const w3 = (await dina("/api/me/wallet")).data;
   check(w3.available === 0 && w3.moves[0].kind === "payout" && w3.moves[0].amount === -(A - 550), "cagnotte vide, virement dans l'historique");
   check((await dina("/api/me/wallet/payout", { method: "POST", json: {} })).data.error === "wallet_empty", "pas de second virement à vide");
+  // Rendu en parfait état, certifié sur place : caution libérée aussitôt, plus de retenue possible.
+  const c9 = await eric("/api/bookings", { method: "POST", json: { item_id: it3, start_day: T, end_day: T } });
+  await eric(`/api/bookings/${c9.data.id}/pay`, { method: "POST", json: {} });
+  await hook("checkout.session.completed", { ...(await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params["metadata[booking_id]"] === c9.data.id).pop().res, payment_status: "paid", status: "complete" });
+  await eric(`/api/bookings/${c9.data.id}/deposit-card`, { method: "POST", json: {} });
+  await hook("checkout.session.completed", { ...(await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params.mode === "setup" && c.params["metadata[booking_id]"] === c9.data.id).pop().res, status: "complete" });
+  check((await eric(`/api/bookings/${c9.data.id}`)).data.booking.deposit_status === "held", "2e location : caution bloquée");
+  await pickupCheck(eric, dina, c9.data.id);
+  await returnCheck(dina, eric, c9.data.id, true);
+  const v9 = (await eric(`/api/bookings/${c9.data.id}`)).data;
+  const h9 = (await mock("/_calls")).find((c) => c.path === "/v1/payment_intents" && c.method === "POST" && c.params["metadata[booking_id]"] === c9.data.id);
+  check(v9.booking.status === "completed" && v9.booking.deposit_status === "released" && (await mock("/_calls")).some((c) => c.path === `/v1/payment_intents/${h9.res.id}/cancel`), "retour certifié parfait : caution libérée aussitôt");
+  check((await dina(`/api/bookings/${c9.data.id}/deposit`, { method: "POST", json: { action: "claim", amount: 5, reason: "Je change d'avis après coup" } })).data.error === "deposit_not_held", "plus de retenue après un retour certifié parfait");
 }
 
 // Notifications et boîte de réception

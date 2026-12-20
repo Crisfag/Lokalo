@@ -108,6 +108,14 @@ async function release(env, b, notifyRenter = true) {
   if (res.meta.changes && notifyRenter && b.deposit_status === "held") await tell(env, b, b.renter_id, "deposit_released");
 }
 
+// Retour certifié en parfait état : la caution est libérée sans attendre.
+export async function releaseDeposit(env, id) {
+  const b = await env.DB.prepare("SELECT * FROM bookings WHERE id = ?").bind(id).first();
+  if (!b || !b.deposit_hold || ["none", "released", "claimed"].includes(b.deposit_status)) return;
+  if (b.deposit_status === "held" && !stripeOn(env)) return;
+  await release(env, b);
+}
+
 // Annulation de la réservation : rien n'est bloqué, ou on libère.
 export async function cancelDeposit(env, b) {
   if (!b.deposit_hold || ["none", "released", "claimed"].includes(b.deposit_status)) return;
@@ -133,7 +141,9 @@ export async function decide(request, env, id) {
   if (v.action === "release") { await release(env, b); return json({ deposit_status: "released" }); }
   if (v.action !== "claim") fail(400, "bad_action");
   // Retenir une partie de la caution demande une preuve : l'état des lieux au retour.
-  if (!(await env.DB.prepare("SELECT 1 FROM condition_reports WHERE booking_id = ? AND kind = 'return'").bind(id).first())) fail(400, "return_check_needed");
+  const ret = await env.DB.prepare("SELECT ok FROM condition_reports WHERE booking_id = ? AND kind = 'return'").bind(id).first();
+  if (!ret) fail(400, "return_check_needed");
+  if (ret.ok) fail(400, "returned_ok");
   const amount = Math.round(Number(v.amount) * 100);
   const reason = str(v.reason, 1000);
   if (!(amount > 0)) fail(400, "bad_amount");

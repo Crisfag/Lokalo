@@ -1441,19 +1441,24 @@ function checkCard(id, c, o, b) {
     ${c.remarks ? `<blockquote class="chk-rem">${esc(c.remarks).replace(/\n/g, "<br>")}</blockquote>` : ""}
     ${late > 1 ? `<p class="chk-late">${icon("clock")}${t(c.kind === "pickup" ? "chk.late.pickup" : "chk.late.return", { n: late })}</p>` : ""}
     <div class="chk-photos">${c.photos.map((f, i) => `<a class="chk-ph" target="_blank" rel="noopener" data-src="${checkPhotoUrl(id, c.kind, f)}"><img alt="" data-src="${checkPhotoUrl(id, c.kind, f)}">${times[i] ? `<time>${hm(times[i])}</time>` : ""}</a>`).join("")}</div>
+    ${c.witnessed ? `<p class="chk-wit">${icon("check")}<span>${t(c.author_id === S.me.id ? "chk.witnessed.me" : "chk.witnessed.you", { n: esc(o.name.split(" ")[0]) })}</span></p>` : ""}
+    ${c.certified ? `<p class="chk-cert-line ${c.ok ? "" : "ko"}">${icon(c.ok ? "shield" : "edit")}<span>${t(c.ok ? (c.author_id === S.me.id ? "chk.cert.ok.me" : "chk.cert.ok.by") : (c.author_id === S.me.id ? "chk.cert.ko.me" : "chk.cert.ko.by"), { n: esc(o.name.split(" ")[0]) })}</span></p>` : ""}
     ${c.seal ? `<p class="chk-seal ${c.intact === false ? "bad" : ""}">${icon("lock")}<span>${c.intact === false ? t("chk.seal.bad") : t("chk.seal", { s: c.seal.replace(/(.{4})(?=.)/g, "$1 ") })}</span></p>` : ""}
   </article>`;
 }
-function checkForm(kind, open = true) {
+function checkForm(kind, open, o) {
+  const n = esc(o.name.split(" ")[0]);
   const inner = `<p class="chk-lead">${t("chk." + kind + ".lead")}</p>
     <p class="chk-only">${icon("lock")}<span>${t("chk.only." + kind)}</span></p>
     <form class="form chk-form" data-kind="${kind}" novalidate>
       <fieldset><legend>${t("chk.photos")}</legend><p class="small muted">${t("chk.photos.help")}</p>
         <div class="chk-grid"><label class="chk-add">${icon("camera")}<span>${t("chk.add")}</span><input type="file" accept="image/*" capture="environment" hidden></label></div></fieldset>
       <fieldset class="chk-state"><legend>${t("chk.state")}</legend>
-        <label class="chk-opt"><input type="radio" name="ok" value="1" checked><span>${icon("check")}${t("chk.ok")}</span></label>
-        <label class="chk-opt"><input type="radio" name="ok" value="0"><span>${icon("edit")}${t("chk.issues")}</span></label></fieldset>
+        <label class="chk-opt"><input type="radio" name="ok" value="1" checked><span>${icon("check")}${t(kind === "return" ? "chk.ret.ok" : "chk.ok")}</span></label>
+        <label class="chk-opt"><input type="radio" name="ok" value="0"><span>${icon("edit")}${t(kind === "return" ? "chk.ret.issues" : "chk.issues")}</span></label></fieldset>
       ${field(t("chk.remarks"), `<textarea name="remarks" rows="3" maxlength="1000" placeholder="${t("chk.remarks.ph")}"></textarea>`)}
+      ${kind === "return" ? `<label class="check-line chk-cert"><input type="checkbox" name="certify"><span data-ok="${esc(t("chk.cert.ok", { n }))}" data-ko="${esc(t("chk.cert.ko", { n }))}">${t("chk.cert.ok", { n })}</span></label>` : ""}
+      ${field(t("chk.code", { n }), `<input name="code" class="chk-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" placeholder="123 456">`, t("chk.code.help." + kind, { n }))}
       <p class="small muted">${t("chk.final")}</p>
       <button class="btn btn-ink wide chk-send">${icon("check")}${t("chk.send")}</button>
     </form>`;
@@ -1461,13 +1466,26 @@ function checkForm(kind, open = true) {
     ? `<section class="panel panel-sun chk-panel" id="chk-${kind}"><div class="panel-head">${icon("camera")}<div><h2>${t("chk." + kind + ".t")}</h2></div></div>${inner}</section>`
     : `<details class="panel chk-panel" id="chk-${kind}"><summary><span>${icon("camera")}<b>${t("chk." + kind + ".t")}</b></span>${icon("down")}</summary>${inner}</details>`;
 }
+// Code de remise : à montrer sur place à l'autre membre, qui le saisit dans son état des lieux.
+function codePanel(kind, d, o) {
+  const n = esc(o.name.split(" ")[0]), c = d.my_code && d.my_code.kind === kind ? d.my_code : null;
+  const until = c ? new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(new Date(c.expires_at)) : "";
+  return `<section class="panel panel-sun code-panel" id="code-${kind}"><div class="panel-head">${icon("lock")}<div><h2>${t("code." + kind + ".t")}</h2></div></div>
+    <p>${t("code." + kind + ".d", { n })}</p>
+    ${c ? `<p class="code-big" aria-label="${c.code.split("").join(" ")}">${c.code.slice(0, 3)}<span></span>${c.code.slice(3)}</p>
+      <p class="small muted center">${t("code.until", { h: until, n })}</p>`
+    : `<button type="button" class="btn btn-ink wide code-show" data-kind="${kind}">${icon("lock")}${t("code.show")}</button>
+      <p class="small muted center">${t("code.onsite")}</p>`}
+  </section>`;
+}
 function checksBlock(b, d, role, o, pickup, ret) {
   const parts = [];
-  if (d.can_check.pickup) parts.push(checkForm("pickup"));
+  if (d.can_check.pickup) parts.push(checkForm("pickup", true, o));
   else if (role === "renter" && b.status === "accepted" && !pickup && b.start_day > d.today) parts.push(`<p class="chk-note">${icon("camera")}${t("chk.soon")}</p>`);
-  else if (role === "owner" && b.status === "accepted" && !pickup && b.start_day <= d.today) parts.push(`<p class="chk-note">${icon("clock")}${t("chk.wait", { n: esc(o.name.split(" ")[0]) })}</p>`);
+  else if (role === "owner" && b.status === "accepted" && !pickup && b.start_day > d.today) parts.push(`<p class="chk-note">${icon("camera")}${t("chk.soon.owner", { n: esc(o.name.split(" ")[0]) })}</p>`);
+  for (const k of ["pickup", "return"]) if (d.can_code && d.can_code[k]) parts.push(codePanel(k, d, o));
   if (d.checks.length) parts.push(`<section class="panel chk-list">${d.checks.map((c) => checkCard(b.id, c, o, b)).join("")}</section>`);
-  if (d.can_check.return) parts.push(checkForm("return", b.status === "completed"));
+  if (d.can_check.return) parts.push(checkForm("return", true, o));
   return parts.join("");
 }
 // Date de prise de vue d'une photo JPEG (EXIF DateTimeOriginal), ou null si absente.
@@ -1495,7 +1513,25 @@ async function shotTime(file) {
   } catch { /* pas d'EXIF lisible */ }
   return null;
 }
-function wireChecks(id) {
+function wireChecks(id, d) {
+  $$(".code-show").forEach((btn) => btn.onclick = async () => {
+    btn.disabled = true;
+    try { await api(`/api/bookings/${id}/handover/${btn.dataset.kind}`, { method: "POST", json: {} }); pageBooking(id); }
+    catch (e) { toast(errText(e), "err"); btn.disabled = false; }
+  });
+  // Code affiché : la page se met à jour dès que l'autre a validé son état des lieux.
+  if (d && d.my_code) {
+    const n0 = d.checks.length, here = location.hash;
+    const tick = async () => {
+      if (location.hash !== here) return;
+      try {
+        const x = await api(`/api/bookings/${id}`);
+        if (x.checks.length !== n0 || !x.my_code) { if (x.checks.length !== n0) toast(t("code.done")); return pageBooking(id); }
+      } catch { /* réessaie */ }
+      setTimeout(tick, 4000);
+    };
+    setTimeout(tick, 4000);
+  }
   // Photos privées : chargées avec la session, puis affichées.
   $$("img[data-src]").forEach(async (img) => {
     try {
@@ -1522,7 +1558,7 @@ function wireChecks(id) {
       for (const file of files) {
         // Photo prise maintenant, pas une ancienne photo de la galerie.
         const shot = await shotTime(file);
-        if (shot && Date.now() - shot > 60 * 60e3) { toast(t("chk.old_photo"), "err"); continue; }
+        if (shot && Date.now() - shot > 15 * 60e3) { toast(t("chk.old_photo"), "err"); continue; }
         const p = { busy: true }; photos.push(p); paint();
         try {
           const blob = await shrink(file, 1600);
@@ -1535,16 +1571,22 @@ function wireChecks(id) {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const ok = form.ok.value === "1", remarks = form.remarks.value.trim();
+      const code = (form.code.value || "").replace(/\D/g, ""), certify = form.certify ? form.certify.checked : undefined;
       if (!photos.some((p) => p.file)) { toast(t("err.check_photo_needed"), "err"); return; }
       if (photos.some((p) => p.busy)) { toast(t("chk.uploading")); return; }
       if (!ok && remarks.length < 5) { toast(t("chk.remarks.need"), "err"); form.remarks.focus(); return; }
+      if (form.certify && !certify) { toast(t("err.certify_needed"), "err"); form.certify.focus(); return; }
+      if (code.length !== 6) { toast(t("err.code_needed"), "err"); form.code.focus(); return; }
       const btn = $(".chk-send", form); btn.disabled = true;
       try {
-        await api(`/api/bookings/${id}/checks/${kind}`, { method: "POST", json: { ok, remarks, photos: photos.map((p) => p.file) } });
+        await api(`/api/bookings/${id}/checks/${kind}`, { method: "POST", json: { ok, remarks, photos: photos.map((p) => p.file), code, certify } });
         toast(t(kind === "pickup" ? "chk.done" : "chk.done_return")); pageBooking(id);
       } catch (err) { toast(errText(err), "err"); btn.disabled = false; }
     };
-    $$("input[name=ok]", form).forEach((r) => r.onchange = () => { form.classList.toggle("chk-bad", form.ok.value === "0"); if (form.ok.value === "0") form.remarks.focus(); });
+    $$("input[name=ok]", form).forEach((r) => r.onchange = () => {
+      form.classList.toggle("chk-bad", form.ok.value === "0"); if (form.ok.value === "0") form.remarks.focus();
+      const cs = $(".chk-cert span", form); if (cs) { cs.textContent = form.ok.value === "1" ? cs.dataset.ok : cs.dataset.ko; form.certify.checked = false; }
+    });
   });
 }
 
@@ -1559,7 +1601,7 @@ async function pageBooking(id, q) {
   const can = {
     accept: role === "owner" && b.status === "pending",
     cancel: (b.status === "accepted" && !(d.checks || []).some((c) => c.kind === "pickup")) || (b.status === "pending" && role === "renter"),
-    complete: b.status === "accepted" && b.start_day <= d.today && b.payment_status !== "due" && b.deposit_status !== "card_needed",
+    complete: false,
     review: !!b.can_review,
   };
   const pickup = d.checks.find((c) => c.kind === "pickup"), ret = d.checks.find((c) => c.kind === "return");
@@ -1631,7 +1673,7 @@ async function pageBooking(id, q) {
       </aside>
     </div></div>`;
   const thread = $("#thread"); thread.scrollTop = thread.scrollHeight;
-  wireChecks(id);
+  wireChecks(id, d);
   const pn = $("#paynow"); if (pn) pn.onclick = () => goPay(id, pn);
   const tm = $("#tomsg"); if (tm) tm.onclick = () => { const ta = $("#mf textarea"); ta.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => ta.focus({ preventScroll: true }), 300); };
   const pw = $("#paywal");
