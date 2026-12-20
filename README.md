@@ -126,6 +126,23 @@ npm run deploy
 ```
 Sans `STRIPE_SECRET_KEY`, le site fonctionne comme avant : tout se paie en main propre.
 
+## Vérification d'identité (badge « Membre vérifié »)
+
+Avant sa première location, la personne qui loue vérifie son identité une seule fois avec **Stripe Identity** :
+photo recto/verso de sa pièce d'identité (carte, passeport ou permis) et selfie en direct. Stripe vérifie que le
+document est authentique et que le visage correspond, et garde ces images ; Yuniid ne reçoit que le résultat et le
+nom vérifié (montré au propriétaire une fois la location confirmée). La date de naissance sert seulement à vérifier
+les 18 ans. Les propriétaires ne paient rien.
+
+- **Frais uniques** payés par le locataire, avant la vérification (`ID_FEE`, en centimes, 199 par défaut), sur la
+  page de paiement Stripe. Un essai raté se refait sans repayer, jusqu'à 3 essais.
+- **Activation** : `ID_VERIFY = "1"` dans `wrangler.toml`, une fois Stripe Identity accepté sur le compte Stripe
+  (dashboard.stripe.com/identity/application). Tant que c'est `"0"`, rien ne change pour les membres.
+- **Webhook** : ajouter les événements `identity.verification_session.verified`, `.requires_input`, `.processing`
+  et `.canceled` au point de réception Stripe du compte Yuniid (le retour sur le site relit aussi l'état chez Stripe).
+- Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1`
+  sur le port 8788, puis `node scripts/smoke-identity.mjs` (26 vérifications).
+
 ## E-mails
 
 Nouvelle demande, réponse, annulation, message, avis, mot de passe oublié : envoyés via

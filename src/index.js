@@ -7,6 +7,7 @@ import * as pay from "./stripe.js";
 import * as deposit from "./deposit.js";
 import * as wallet from "./wallet.js";
 import * as checks from "./checks.js";
+import * as identity from "./identity.js";
 
 const routes = [
   ["POST", /^\/api\/auth\/signup$/, auth.signup],
@@ -26,6 +27,9 @@ const routes = [
   ["DELETE", /^\/api\/favorites\/([a-z0-9]+)$/, items.setFavorite],
   ["GET", /^\/api\/inbox$/, bookings.inbox],
   ["POST", /^\/api\/bookings\/batch$/, bookings.batch],
+  ["GET", /^\/api\/me\/identity$/, identity.status],
+  ["POST", /^\/api\/me\/identity\/pay$/, identity.payFee],
+  ["POST", /^\/api\/me\/identity\/start$/, identity.start],
   ["GET", /^\/api\/me\/payouts$/, pay.payoutStatus],
   ["POST", /^\/api\/me\/payouts$/, pay.startOnboarding],
   ["PUT", /^\/api\/me\/payouts\/iban$/, pay.changeIban],

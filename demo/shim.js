@@ -6,7 +6,7 @@
 const ORIGIN = "https://yuniid.demo";
 const STRIPE = "https://stripe.demo";
 const WHSEC = "whsec_demo";
-const ENV_VARS = { FEE_PERCENT: "7", PUBLIC_ORIGIN: "", EMAIL_FROM: "", STRIPE_SECRET_KEY: "sk_demo", STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_API_BASE: STRIPE };
+const ENV_VARS = { FEE_PERCENT: "7", ID_VERIFY: "1", ID_FEE: "199", PUBLIC_ORIGIN: "", EMAIL_FROM: "", STRIPE_SECRET_KEY: "sk_demo", STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_API_BASE: STRIPE };
 const realFetch = window.fetch.bind(window);
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -187,13 +187,23 @@ function stripeApi(method, path, p, idemKey, acct) {
   if (path === "/v1/account_links") { ST.links[p.account] = p.return_url; return ok({ object: "account_link", url: `#/demo-stripe/inscription/${p.account}` }); }
   if (path === "/v1/customers") { const c = { id: sid("cus"), object: "customer", email: p.email }; ST.customers[c.id] = c; return ok(c); }
   if (method === "POST" && path === "/v1/checkout/sessions") {
-    const s = { id: sid("cs"), object: "checkout.session", mode: p.mode, status: "open", payment_status: "unpaid", metadata: { booking_id: p["metadata[booking_id]"], kind: p["metadata[kind]"] }, success_url: p.success_url, cancel_url: p.cancel_url, customer: p.customer };
+    const s = { id: sid("cs"), object: "checkout.session", mode: p.mode, status: "open", payment_status: "unpaid", metadata: { booking_id: p["metadata[booking_id]"], kind: p["metadata[kind]"], user_id: p["metadata[user_id]"] }, success_url: p.success_url, cancel_url: p.cancel_url, customer: p.customer };
     if (p.mode === "setup") s.payment_status = "no_payment_required";
     else {
       const pi = { id: sid("pi"), object: "payment_intent", amount: Number(p["line_items[0][price_data][unit_amount]"]), status: "requires_payment_method", latest_charge: sid("ch") };
       ST.intents[pi.id] = pi; s.payment_intent = pi.id; s.amount_total = pi.amount; s.name = p["line_items[0][price_data][product_data][name]"];
     }
     s.url = `#/demo-stripe/paiement/${s.id}`; ST.sessions[s.id] = s; return ok(s);
+  }
+  // Stripe Identity (vérification simulée).
+  if (method === "POST" && path === "/v1/identity/verification_sessions") {
+    const vs = { id: sid("vs"), object: "identity.verification_session", status: "requires_input", last_error: null, metadata: { user_id: p["metadata[user_id]"] }, return_url: p.return_url };
+    vs.url = `#/demo-stripe/identite/${vs.id}`; (ST.identity ||= {})[vs.id] = vs; return ok(vs);
+  }
+  if (m[1] === "identity" && m[3]) {
+    const vs = (ST.identity || {})[m[3]]; if (!vs) return nf("verification session");
+    if (m[4] === "cancel") { vs.status = "canceled"; return ok(vs); }
+    const out = { ...vs }; if (p["expand[0]"] === "verified_outputs") out.verified_outputs = vs._outputs || null; delete out._outputs; return ok(out);
   }
   if (m[1] === "checkout" && m[3]) return ST.sessions[m[3]] ? ok(ST.sessions[m[3]]) : nf("session");
   if (m[1] === "setup_intents" && m[2]) return ST.setups[m[2]] ? ok(ST.setups[m[2]]) : nf("setup_intent");
@@ -329,6 +339,8 @@ async function seed() {
       await C[k]("/api/me/payouts", { json: { first_name: first, last_name: last.join(" "), dob: "1986-05-14", line1: "Rue de la Station 8", postal_code: u.postal_code, city: u.city, phone: u.phone, iban: u.iban, accept: true } });
     }
   }
+  // Les membres de la démo ont déjà leur badge « Membre vérifié » ; un nouveau compte passe par la vérification simulée.
+  { const now = new Date().toISOString(); sdb.run("UPDATE users SET id_status = 'verified', id_name = name, id_verified_at = ?, id_fee_paid_at = ?, id_fee_amount = 199", [now, now]); }
   const items = [
     ["anne", "haie", { title: "Taille-haie électrique Bosch 60 cm", category: "garden", price_day: 8, deposit: 50, city: "Namur", postal_code: "5000", description: "Lame de 60 cm, rallonge de 20 m fournie.\nIdéal pour des haies jusqu'à 2 m.", last_minute: true, auto_promo: 20 }],
     ["anne", "karcher", { title: "Nettoyeur haute pression Kärcher K5", category: "cleaning", price_day: 15, deposit: 80, city: "Namur", postal_code: "5000", description: "Avec lance rotative et brosse pour terrasse.", last_minute: true, deposit_hold: true }],
@@ -460,6 +472,30 @@ window.__demoStripePage = async (app, p) => {
         } else { Object.assign(s, { payment_status: "paid", status: "complete" }); ST.intents[s.payment_intent].status = "succeeded"; }
         await webhook("checkout.session.completed", s); dirty();
         go(await backTo(s.success_url));
+      } catch (e) { console.error(e); toast(L("Oups, réessaie.", "Oeps, probeer opnieuw.", "Oops, try again."), "err"); }
+    });
+    return;
+  }
+  if (kind === "identite") {
+    const vs = (ST.identity || {})[id];
+    if (!vs) return go("#/verification");
+    shell(L("Vérifier ton identité", "Je identiteit bevestigen", "Verify your identity"),
+      `<p class="lead">${L("Sur le vrai site, Stripe demande ici une photo du recto et du verso de la carte d'identité, puis un selfie en direct devant la caméra. Yuniid ne voit jamais ces images.", "Op de echte site vraagt Stripe hier een foto van de voor- en achterkant van de identiteitskaart en daarna een live selfie voor de camera. Yuniid ziet die beelden nooit.", "On the real site, Stripe asks here for a photo of the front and back of the ID card, then a live selfie in front of the camera. Yuniid never sees these images.")}</p>
+      <div class="demo-btns"><button class="btn btn-ink wide" data-r="ok">${icon("check")}${L("Réussir la vérification (simulé)", "Controle laten slagen (gesimuleerd)", "Pass the check (simulated)")}</button>
+      <button class="btn btn-line wide" data-r="fail">${L("Tester un selfie qui ne correspond pas", "Een selfie testen die niet overeenkomt", "Try a selfie that doesn't match")}</button>
+      <button class="btn btn-ghost wide" data-r="cancel">${L("Annuler", "Annuleren", "Cancel")}</button></div>`);
+    app.querySelectorAll("[data-r]").forEach((b) => b.onclick = async () => {
+      app.querySelectorAll("[data-r]").forEach((x) => (x.disabled = true));
+      try {
+        if (b.dataset.r === "ok") {
+          const me = window.__lk.S.me || {}; const [first, ...last] = (me.name || "Membre Démo").split(" ");
+          Object.assign(vs, { status: "verified", last_error: null, _outputs: { first_name: first, last_name: last.join(" "), dob: { day: 14, month: 5, year: 1990 } } });
+          const ev = { ...vs }; delete ev._outputs; await webhook("identity.verification_session.verified", ev);
+        } else if (b.dataset.r === "fail") {
+          Object.assign(vs, { status: "requires_input", last_error: { code: "selfie_face_mismatch" } });
+          const ev = { ...vs }; delete ev._outputs; await webhook("identity.verification_session.requires_input", ev);
+        }
+        dirty(); go(await backTo(vs.return_url));
       } catch (e) { console.error(e); toast(L("Oups, réessaie.", "Oeps, probeer opnieuw.", "Oops, try again."), "err"); }
     });
     return;

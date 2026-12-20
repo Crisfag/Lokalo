@@ -4,6 +4,7 @@ import { ownerOnline, onlinePercent, paymentDeadline, refundBooking, processTran
 import { notify } from "./notify.js";
 import { cancelDeposit, startClaimWindow, processDeposits } from "./deposit.js";
 import { requireUser } from "./auth.js";
+import { requireVerified } from "./identity.js";
 import { reportsOf, allowed as checkAllowed } from "./checks.js";
 import { isAvailable, promosOf } from "./items.js";
 
@@ -47,6 +48,7 @@ export async function batch(request, env) {
 }
 
 async function createOne(env, user, b) {
+  requireVerified(env, user);
   const item = await env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(str(b.item_id, 40)).first();
   if (!item || item.status !== "active") fail(404, "not_found");
   if (item.owner_id === user.id) fail(400, "own_item");
@@ -122,7 +124,7 @@ export async function get(request, env, id) {
   // L'adresse e-mail n'est jamais montrée à l'autre membre : on passe par la messagerie de Yuniid.
   const confirmed = ["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed";
   const [other, messages, myReview, theirReview, checks] = await Promise.all([
-    env.DB.prepare("SELECT id, name, city, phone, avatar FROM users WHERE id = ?").bind(otherId).first(),
+    env.DB.prepare("SELECT id, name, city, phone, avatar, id_status, id_name FROM users WHERE id = ?").bind(otherId).first(),
     env.DB.prepare("SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? ORDER BY created_at").bind(id).all(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, user.id).first(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, otherId).first(),
@@ -131,7 +133,9 @@ export async function get(request, env, id) {
   await env.DB.prepare("UPDATE messages SET read_at = ? WHERE booking_id = ? AND sender_id != ? AND read_at IS NULL").bind(nowIso(), id, user.id).run();
   return json({
     booking: shape(b), role, today: today(),
-    other: { id: other.id, name: other.name, city: other.city, avatar: other.avatar, phone: confirmed ? other.phone || null : null },
+    // Nom vérifié par Stripe Identity : montré seulement au propriétaire, une fois la location confirmée.
+    other: { id: other.id, name: other.name, city: other.city, avatar: other.avatar, phone: confirmed ? other.phone || null : null,
+      verified: other.id_status === "verified", verified_name: role === "owner" && confirmed && other.id_status === "verified" ? other.id_name || null : null },
     messages: messages.results, my_review: myReview, their_review: theirReview,
     checks, can_check: { pickup: checkAllowed("pickup", role, b) && !checks.some((c) => c.kind === "pickup"), return: checkAllowed("return", role, b) && !checks.some((c) => c.kind === "return") },
   });

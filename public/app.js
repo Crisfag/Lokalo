@@ -162,6 +162,7 @@ function header() {
             <a href="#/espace?tab=favorites">${icon("heart")}${t("dash.tab.favorites")}</a>
             <a href="#/espace?tab=earnings">${icon("euro")}${t("dash.tab.earnings")}</a>
             <a href="#/espace?tab=settings">${icon("settings")}${t("dash.tab.settings")}</a>
+            ${S.identity && (S.identity.required || S.identity.verified) ? `<a href="#/verification">${icon("shield")}${t(S.identity.verified ? "id.menu.done" : "id.menu")}</a>` : ""}
             <hr><a href="#/aide">${icon("help")}${t("nav.help")}</a>
             <button type="button" id="logout">${icon("logout")}${t("nav.logout")}</button>
           </div></div>`
@@ -232,7 +233,7 @@ async function openNotifs(pop) {
 async function refreshMe() {
   try {
     const d = await api("/api/me", { auth: false });
-    S.me = d.user; S.pending = d.pending || 0; S.unread = d.unread || 0; S.notifs = d.notifications || 0; S.favs = new Set(d.favorites || []);
+    S.me = d.user; S.identity = d.identity || null; S.pending = d.pending || 0; S.unread = d.unread || 0; S.notifs = d.notifications || 0; S.favs = new Set(d.favorites || []);
   } catch { S.me = null; }
 }
 
@@ -379,7 +380,7 @@ async function pageHome() {
 }
 
 function faq(n = 99) {
-  const qs = ["pay", "fees", "wallet", "check", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
+  const qs = ["pay", "fees", ...(S.identity && S.identity.required ? ["id"] : []), "wallet", "check", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
   return `<div class="faq">${qs.map((k) => `<details><summary>${t("faq." + k + ".q")}${icon("down")}</summary><p>${t("faq." + k + ".a")}</p></details>`).join("")}</div>`;
 }
 
@@ -601,7 +602,7 @@ async function pageItem(id, q) {
         ${r.available ? `<div class="book-actions">
             <button class="btn btn-ink wide" id="booknow">${it.instant_book ? t("item.book") : t("item.ask")}</button>
             <button class="btn btn-line wide" id="tocart">${icon("bag")}${t("cart.add")}</button></div>
-          <p class="small muted center">${t((it.instant_book ? "item.after_instant" : "item.after_request") + (d.pay_online && qd.to_pay ? "_pay" : ""))}</p>`
+          <p class="small muted center">${t((it.instant_book ? "item.after_instant" : "item.after_request") + (d.pay_online && qd.to_pay ? "_pay" : ""))}</p>${idNote()}`
         : `<p class="err">${t("item.unavailable")}</p>`}`;
       const line = { item_id: id, title: it.title, photo: photos[0] || null, category: it.category, city: it.city, start: sel.a, end, price_day: it.price_day, instant: it.instant_book };
       const tc = $("#tocart");
@@ -667,11 +668,13 @@ async function pageCart(q) {
       <div class="tot"><dt>${t("item.total")}</dt><dd>${money(total)}</dd></div>
     </dl>
     ${deposits ? `<p class="small muted dep">${icon("lock")}${t("cart.deposits", { d: money(deposits) })}</p>` : ""}
-    <button class="btn btn-ink wide" id="send" ${quotes.some((r) => r && r.available) ? "" : "disabled"}>${S.me ? t("cart.send") : t("item.login_to_book")}</button>
+    ${S.me && idNeeded() ? `<div class="id-box">${icon("shield")}<div><b>${t("id.cart.t")}</b><p class="small">${t("id.cart.d", { f: money(S.identity.fee) })}</p></div></div>
+    <a class="btn btn-ink wide" href="#/verification?next=${encodeURIComponent("/panier")}">${t("id.cart.go")}</a>`
+    : `<button class="btn btn-ink wide" id="send" ${quotes.some((r) => r && r.available) ? "" : "disabled"}>${S.me ? t("cart.send") : t("item.login_to_book")}</button>`}
     <p class="small muted">${t("cart.how")}</p>
   </aside></div>`;
   $$("[data-rm]").forEach((b) => b.onclick = () => { S.cart.splice(+b.dataset.rm, 1); saveCart(); pageCart(q); });
-  $("#send").onclick = async (e) => {
+  if ($("#send")) $("#send").onclick = async (e) => {
     if (!S.me) { location.hash = "#/connexion?next=/panier"; return; }
     const btn = e.currentTarget; btn.disabled = true;
     const f = formData($("#cf"));
@@ -679,6 +682,7 @@ async function pageCart(q) {
     try {
       const r = await api("/api/bookings/batch", { method: "POST", json: { lines } });
       const ok = r.results.filter((x) => x.id);
+      if (!ok.length && r.results.some((x) => x.error === "id_required")) { await refreshMe(); location.hash = "#/verification?next=" + encodeURIComponent("/panier"); return; }
       const titles = Object.fromEntries(S.cart.map((l) => [l.item_id, l.title]));
       const due = ok.filter((x) => x.payment_status === "due");
       const sent = new Set(ok.map((x) => x.item_id));
@@ -697,6 +701,79 @@ async function pageCart(q) {
   };
 }
 
+// ---------- Vérification d'identité (badge Membre vérifié) ----------
+const idNeeded = () => !!(S.identity && S.identity.required && !S.identity.verified);
+const vbadge = (on) => (on ? `<span class="vbadge" title="${t("id.badge.title")}">${icon("shield")}${t("id.badge")}</span>` : "");
+function idNote() {
+  if (!S.identity || !S.identity.required || S.identity.verified) return "";
+  return `<p class="id-note">${icon("shield")}<span>${t("id.item_note", { f: money(S.identity.fee) })} <a href="#/verification">${t("id.more")}</a></span></p>`;
+}
+const ID_ERRORS = ["selfie_face_mismatch", "document_expired", "document_type_not_supported", "consent_declined", "abandoned", "canceled", "underage"];
+
+async function pageVerify(q) {
+  const back = q.get("next") && q.get("next").startsWith("/") ? q.get("next") : "";
+  if (!S.me) { location.hash = "#/connexion?next=" + encodeURIComponent("/verification" + (back ? "?next=" + encodeURIComponent(back) : "")); return; }
+  document.title = `${t("id.title")} · Yuniid`;
+  app.innerHTML = `<div class="wrap page narrow-page">${loading()}</div>`;
+  if (back) sessionStorage.setItem("yu-id-next", back);
+  const next = back || sessionStorage.getItem("yu-id-next") || "";
+  let d = await api("/api/me/identity" + (q.get("retour") ? "?sync=1" : ""));
+  // Au retour de Stripe, la vérification peut prendre quelques secondes.
+  for (let i = 0; q.get("retour") && i < 6 && (d.identity.status === "processing" || (q.get("paye") && !d.identity.fee_paid)); i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    d = await api("/api/me/identity?sync=1");
+  }
+  const id = d.identity;
+  S.identity = { ...(S.identity || {}), ...id };
+  const fee = money(id.fee);
+  const step = (n, done, title, desc) => `<li class="${done ? "done" : ""}"><span class="id-n">${done ? icon("check") : n}</span><div><b>${title}</b><p class="small muted">${desc}</p></div></li>`;
+  let state = "";
+  if (id.status === "verified") {
+    sessionStorage.removeItem("yu-id-next");
+    app.innerHTML = `<div class="wrap page narrow-page"><div class="done">
+      <div class="id-ok">${icon("shield")}</div><h1>${t("id.ok.t")}</h1>
+      <p class="lead">${t("id.ok.d", { n: esc(id.name || S.me.name) })}</p>${vbadge(true)}
+      <div class="row-btns center-btns">${next ? `<a class="btn btn-ink" href="#${esc(next)}">${t("id.ok.continue")}</a>` : `<a class="btn btn-ink" href="#/explorer">${t("nav.explore")}</a>`}</div>
+    </div></div>`;
+    return;
+  }
+  if (id.status === "refused") state = `<div class="id-state err">${icon("help")}<p>${t(id.error === "underage" ? "id.refused.age" : "id.refused")}</p></div>`;
+  else if (id.status === "processing") state = `<div class="id-state">${icon("clock")}<p>${t("id.processing")}</p></div>`;
+  else if (id.status === "requires_input") state = `<div class="id-state warn">${icon("help")}<p>${t("id.err." + (ID_ERRORS.includes(id.error) ? id.error : "other"))} ${t("id.attempts", { n: id.attempts_left })}</p></div>`;
+  else if (q.get("retour") && q.get("paye") && id.fee_paid) state = `<div class="id-state ok">${icon("check")}<p>${t("id.paid")}</p></div>`;
+  const canGo = id.required && !["refused", "processing"].includes(id.status);
+  app.innerHTML = `<div class="wrap page narrow-page id-page">
+    <h1>${t("id.title")}</h1>
+    <p class="lead">${t("id.lead")}</p>
+    ${state}
+    <section class="id-fee">
+      <div class="id-fee-amt"><b>${fee}</b><span>${t(id.fee_paid ? "id.fee.paid" : "id.fee.once")}</span></div>
+      <p>${t("id.fee.d")}</p>
+    </section>
+    <ol class="id-steps">
+      ${step(1, id.fee_paid, t("id.s1.t", { f: fee }), t("id.s1.d"))}
+      ${step(2, false, t("id.s2.t"), t("id.s2.d"))}
+      ${step(3, false, t("id.s3.t"), t("id.s3.d"))}
+      ${step(4, false, t("id.s4.t"), t("id.s4.d"))}
+    </ol>
+    <p class="small muted id-privacy">${icon("lock")}<span>${t("id.privacy")}</span></p>
+    ${!id.required ? `<div class="id-state">${icon("shield")}<p>${t("id.off")}</p></div>` : canGo ? `<button class="btn btn-ink wide" id="idgo">${id.fee_paid ? t(id.status === "requires_input" ? "id.retry" : "id.start") : t("id.pay", { f: fee })}</button>` : ""}
+    ${!id.fee_paid && canGo ? `<p class="small muted center">${t("id.pay.note")}</p>` : ""}
+  </div>`;
+  const go = $("#idgo");
+  if (go) go.onclick = async () => {
+    go.disabled = true;
+    try {
+      if (!id.fee_paid) {
+        const r = await api("/api/me/identity/pay", { method: "POST" });
+        if (r.url) { location.href = r.url; return; }
+      }
+      const s = await api("/api/me/identity/start", { method: "POST" });
+      location.href = s.url;
+    } catch (err) { toast(errText(err), "err"); go.disabled = false; }
+  };
+}
+
 // ---------- Membre ----------
 async function pageMember(id) {
   app.innerHTML = `<div class="wrap page">${loading()}</div>`;
@@ -704,7 +781,7 @@ async function pageMember(id) {
   const u = d.user;
   app.innerHTML = `<div class="wrap page">
     <div class="member-head">${avatar(u.name, u.avatar, "av-xl")}
-      <div><h1>${esc(u.name)}</h1><p class="muted">${icon("pin")}${esc(u.city)} · ${t("item.since", { d: dayFmt(u.since, { month: "long", year: "numeric" }) })}</p><p>${rating(u.rating, u.reviews)}</p>${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ""}</div></div>
+      <div><h1>${esc(u.name)}</h1>${vbadge(u.verified)}<p class="muted">${icon("pin")}${esc(u.city)} · ${t("item.since", { d: dayFmt(u.since, { month: "long", year: "numeric" }) })}</p><p>${rating(u.rating, u.reviews)}</p>${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ""}</div></div>
     <section class="sec"><div class="sec-head"><h2>${t("user.items", { n: esc(u.name) })}</h2></div>${list.items.length ? grid(list.items) : hint(t("user.none"), "diy")}</section>
     <section class="sec"><h2>${t("user.reviews")}</h2>${d.reviews.length ? `<ul class="reviews">${d.reviews.map((r) => `<li>${avatar(r.author, "", "av-s")}<div><div class="rv-head"><b>${esc(r.author)}</b>${rating(r.rating)}<small>${esc(r.item || "")}</small></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</div></li>`).join("")}</ul>` : hint(t("item.no_reviews"), "party")}</section>
   </div>`;
@@ -1504,7 +1581,7 @@ async function pageBooking(id, q) {
             ${can.cancel ? `<button class="btn btn-danger" data-act="cancel">${t("bk.cancel")}</button>` : ""}
           </div></section>
         <section class="panel"><h2>${t("bk.contact")}</h2>
-          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : `<small class="muted">${t(["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed" ? "bk.contact.no_phone" : b.payment_status === "due" ? "bk.contact.after_pay" : b.deposit_status === "card_needed" ? "bk.contact.after_card" : "bk.contact.hidden")}</small>`}</div></div>
+          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${vbadge(o.verified)}${o.verified_name ? `<small class="muted">${t("id.verified_name", { n: esc(o.verified_name) })}</small>` : ""}${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : `<small class="muted">${t(["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed" ? "bk.contact.no_phone" : b.payment_status === "due" ? "bk.contact.after_pay" : b.deposit_status === "card_needed" ? "bk.contact.after_card" : "bk.contact.hidden")}</small>`}</div></div>
           <button type="button" class="btn btn-ghost btn-sm wide" id="tomsg">${icon("chat")}${t("bk.contact.write", { n: esc(o.name.split(" ")[0]) })}</button>
           <p class="small muted tip">${icon("shield")}${t("footer.safety")}</p></section>
       </aside>
@@ -1628,6 +1705,7 @@ async function route() {
     else if (p[0] === "mot-de-passe-oublie") pageForgot();
     else if (p[0] === "nouveau-mot-de-passe") pageReset(q);
     else if (p[0] === "aide") pageHelp();
+    else if (p[0] === "verification") await pageVerify(q);
     else if (p[0] === "legal") pageLegal(p[1]);
     else if (p[0] === "espace" && p[1] === "objet" && p[2]) await pageEdit(p[2], q);
     else if (p[0] === "espace") await pageSpace(q);

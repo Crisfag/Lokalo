@@ -361,7 +361,7 @@ export async function servePhoto(env, key) {
 }
 
 export async function publicUser(request, env, id) {
-  const u = await env.DB.prepare("SELECT id, name, city, bio, avatar, created_at FROM users WHERE id = ?").bind(id).first();
+  const u = await env.DB.prepare("SELECT id, name, city, bio, avatar, created_at, id_status FROM users WHERE id = ?").bind(id).first();
   if (!u) fail(404, "not_found");
   const [reviews, stats] = await Promise.all([
     env.DB.prepare(`SELECT r.rating, r.comment, r.created_at, a.name AS author, i.title AS item FROM reviews r
@@ -370,7 +370,7 @@ export async function publicUser(request, env, id) {
     env.DB.prepare("SELECT ROUND(AVG(rating),1) rating, COUNT(*) n FROM reviews WHERE target_id = ?").bind(id).first(),
   ]);
   return json({
-    user: { id: u.id, name: u.name.split(" ")[0], city: u.city, bio: u.bio, avatar: u.avatar, since: u.created_at, rating: stats.rating, reviews: stats.n },
+    user: { id: u.id, name: u.name.split(" ")[0], city: u.city, bio: u.bio, avatar: u.avatar, since: u.created_at, rating: stats.rating, reviews: stats.n, verified: u.id_status === "verified" },
     reviews: reviews.results.map((r) => ({ ...r, author: r.author.split(" ")[0] })),
   });
 }

@@ -5,7 +5,7 @@ import http from "node:http";
 
 const PORT = Number(process.argv[2] || 12111);
 const calls = [];
-const store = { accounts: {}, sessions: {}, intents: {}, customers: {}, setups: {}, balances: {} };
+const store = { accounts: {}, sessions: {}, intents: {}, customers: {}, setups: {}, balances: {}, identity: {} };
 // Cagnotte : solde de chaque compte connecté (les virements arrivent d'abord « en attente » ; POST /_settle/:acct les rend disponibles).
 const bal = (a) => (store.balances[a] ||= { available: 0, pending: 0 });
 const idem = {};
@@ -130,7 +130,7 @@ http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/v1/checkout/sessions") {
     const pi = { id: id("pi"), object: "payment_intent", amount: Number(p["line_items[0][price_data][unit_amount]"]), latest_charge: id("ch") };
     store.intents[pi.id] = pi;
-    const s = { id: id("cs"), object: "checkout.session", status: "open", payment_status: "unpaid", url: `https://checkout.stripe.test/pay/${n}`, payment_intent: pi.id, amount_total: pi.amount, metadata: { booking_id: p["metadata[booking_id]"] }, params: p };
+    const s = { id: id("cs"), object: "checkout.session", status: "open", payment_status: "unpaid", url: `https://checkout.stripe.test/pay/${n}`, payment_intent: pi.id, amount_total: pi.amount, metadata: Object.fromEntries(Object.entries(p).filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v])), params: p };
     store.sessions[s.id] = s; return ok(s);
   }
   if (m[1] === "checkout" && m[3] && req.method === "GET") {
@@ -138,6 +138,26 @@ http.createServer(async (req, res) => {
   }
   if (m[1] === "payment_intents" && m[2]) {
     const pi = store.intents[m[2]]; return pi ? ok(pi) : send(res, 404, { error: { message: "No such payment_intent" } });
+  }
+  // Stripe Identity. Raccourci de test : POST /_identity/:id { result: verified|fail|processing, first_name, last_name, dob_year }.
+  if (req.method === "POST" && url.pathname === "/v1/identity/verification_sessions") {
+    const vs = { id: id("vs"), object: "identity.verification_session", status: "requires_input", last_error: null, type: p.type, url: `https://verify.stripe.test/${n}`,
+      metadata: { user_id: p["metadata[user_id]"] }, client_reference_id: p.client_reference_id, options: { document: { require_matching_selfie: p["options[document][require_matching_selfie]"], require_live_capture: p["options[document][require_live_capture]"] } } };
+    store.identity[vs.id] = vs; return ok(vs);
+  }
+  if (m[1] === "identity" && m[2] === "verification_sessions" && m[3]) {
+    const vs = store.identity[m[3]];
+    if (!vs) return send(res, 404, { error: { message: "No such verification session" } });
+    if (m[4] === "cancel") { vs.status = "canceled"; return ok(vs); }
+    const out = { ...vs }; if (url.searchParams.getAll("expand[0]").includes("verified_outputs")) out.verified_outputs = vs._outputs || null;
+    delete out._outputs; return ok(out);
+  }
+  if (m[0] === "_identity") {
+    const vs = store.identity[m[1]];
+    if (p.result === "verified") { vs.status = "verified"; vs.last_error = null; vs._outputs = { first_name: p.first_name || "Test", last_name: p.last_name || "Membre", dob: { day: 1, month: 1, year: Number(p.dob_year || 1990) } }; }
+    else if (p.result === "processing") vs.status = "processing";
+    else { vs.status = "requires_input"; vs.last_error = { code: "selfie_face_mismatch", reason: "The face does not match the document." }; }
+    const out = { ...vs }; delete out._outputs; return ok(out);
   }
   if (url.pathname === "/v1/refunds") return ok({ id: id("re"), object: "refund", payment_intent: p.payment_intent, status: "succeeded" });
   if (url.pathname === "/v1/transfers") {

@@ -1,4 +1,5 @@
 // Comptes et sessions : mot de passe dérivé par PBKDF2, session en cookie HttpOnly.
+import { identityOf, idRequired, idFee } from "./identity.js";
 import { json, fail, body, uid, nowIso, str } from "./util.js";
 import { sendEmail } from "./notify.js";
 
@@ -26,7 +27,7 @@ export async function currentUser(request, env) {
   const m = (request.headers.get("cookie") || "").match(new RegExp(`${COOKIE}=([a-z0-9]+)`));
   if (!m) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.payouts_ready, u.created_at
+    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.payouts_ready, u.id_status, u.created_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > ?`
   ).bind(m[1], nowIso()).first();
@@ -82,7 +83,7 @@ export async function logout(request, env) {
 
 export async function me(request, env) {
   const u = await currentUser(request, env);
-  if (!u) return json({ user: null });
+  if (!u) return json({ user: null, identity: { required: idRequired(env), fee: idFee(env) } });
   const [pending, unread, notif, favs] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) n FROM bookings WHERE owner_id = ? AND status = 'pending'").bind(u.id).first(),
     env.DB.prepare(
@@ -92,7 +93,8 @@ export async function me(request, env) {
     env.DB.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL").bind(u.id).first(),
     env.DB.prepare("SELECT item_id FROM favorites WHERE user_id = ?").bind(u.id).all(),
   ]);
-  return json({ user: u, pending: pending.n, unread: unread.n, notifications: notif.n, favorites: favs.results.map((f) => f.item_id) });
+  const idr = await env.DB.prepare("SELECT id_status, id_fee_paid_at, id_attempts, id_error, id_name, id_verified_at FROM users WHERE id = ?").bind(u.id).first();
+  return json({ user: u, identity: identityOf(env, idr), pending: pending.n, unread: unread.n, notifications: notif.n, favorites: favs.results.map((f) => f.item_id) });
 }
 
 export async function updateMe(request, env) {
