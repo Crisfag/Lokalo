@@ -7,6 +7,7 @@ import { requireUser } from "./auth.js";
 import { requireVerified } from "./identity.js";
 import { reportsOf, allowed as checkAllowed } from "./checks.js";
 import { isAvailable, promosOf } from "./items.js";
+import { REVIEW_DAYS, reviewUntil, statsOf } from "./reviews.js";
 
 // Les locations terminées passent en « completed », les demandes jamais traitées en « expired ».
 async function housekeeping(env) {
@@ -23,9 +24,43 @@ async function housekeeping(env) {
     env.DB.prepare("UPDATE bookings SET status='completed', updated_at=? WHERE status='accepted' AND end_day < ?").bind(nowIso(), t),
     env.DB.prepare("UPDATE bookings SET status='expired', updated_at=? WHERE status='pending' AND start_day < ?").bind(nowIso(), t),
   ]);
+  await reviewHousekeeping(env, t);
   if (stripeOn(env) && env.ctx) env.ctx.waitUntil(Promise.all([processTransfers(env), processDeposits(env)]).catch((e) => console.error(e)));
 }
 export { housekeeping };
+
+// Avis : demande aux deux membres à la fin de la location, rappel le dernier jour, publication à la fin du délai.
+async function reviewHousekeeping(env, t) {
+  const first = (n) => (n || "").split(" ")[0];
+  const SEL = `SELECT b.id, b.owner_id, b.renter_id, i.title, o.name AS owner_name, r.name AS renter_name,
+      (SELECT COUNT(*) FROM reviews v WHERE v.booking_id = b.id AND v.author_id = b.owner_id) AS owner_done,
+      (SELECT COUNT(*) FROM reviews v WHERE v.booking_id = b.id AND v.author_id = b.renter_id) AS renter_done
+    FROM bookings b JOIN items i ON i.id = b.item_id JOIN users o ON o.id = b.owner_id JOIN users r ON r.id = b.renter_id`;
+  const ask = (await env.DB.prepare(`${SEL} WHERE b.status = 'completed' AND b.review_asked_at IS NULL AND b.end_day >= ? LIMIT 25`).bind(addDays(t, -REVIEW_DAYS)).all()).results;
+  for (const b of ask) {
+    const r = await env.DB.prepare("UPDATE bookings SET review_asked_at = ? WHERE id = ? AND review_asked_at IS NULL").bind(nowIso(), b.id).run();
+    if (!r.meta.changes) continue;
+    if (!b.owner_done) await notify(env, { userId: b.owner_id, kind: "review_request", bookingId: b.id, actor: first(b.renter_name), item: b.title });
+    if (!b.renter_done) await notify(env, { userId: b.renter_id, kind: "review_request", bookingId: b.id, actor: first(b.owner_name), item: b.title });
+  }
+  const last = (await env.DB.prepare(`${SEL} WHERE b.status = 'completed' AND b.review_reminded_at IS NULL AND b.review_asked_at IS NOT NULL AND b.end_day = ? LIMIT 25`).bind(addDays(t, -REVIEW_DAYS)).all()).results;
+  for (const b of last) {
+    const r = await env.DB.prepare("UPDATE bookings SET review_reminded_at = ? WHERE id = ? AND review_reminded_at IS NULL").bind(nowIso(), b.id).run();
+    if (!r.meta.changes) continue;
+    if (!b.owner_done) await notify(env, { userId: b.owner_id, kind: "review_reminder", bookingId: b.id, actor: first(b.renter_name), item: b.title });
+    if (!b.renter_done) await notify(env, { userId: b.renter_id, kind: "review_reminder", bookingId: b.id, actor: first(b.owner_name), item: b.title });
+  }
+  // Délai passé : l'avis laissé par un seul des deux est publié.
+  const due = (await env.DB.prepare(
+    `SELECT v.id, v.target_id, v.booking_id, a.name AS author, i.title FROM reviews v JOIN bookings b ON b.id = v.booking_id
+       JOIN users a ON a.id = v.author_id LEFT JOIN items i ON i.id = v.item_id
+      WHERE v.published = 0 AND b.end_day < ? LIMIT 50`
+  ).bind(addDays(t, -REVIEW_DAYS)).all()).results;
+  for (const v of due) {
+    const r = await env.DB.prepare("UPDATE reviews SET published = 1 WHERE id = ? AND published = 0").bind(v.id).run();
+    if (r.meta.changes) await notify(env, { userId: v.target_id, kind: "review", bookingId: v.booking_id, actor: first(v.author), item: v.title || "" });
+  }
+}
 
 export async function create(request, env) {
   const user = await requireUser(request, env);
@@ -89,14 +124,17 @@ async function createOne(env, user, b) {
 const LIST = `SELECT b.*, i.title AS item_title, i.photos AS item_photos, i.city AS item_city,
   o.name AS owner_name, r.name AS renter_name, o.avatar AS owner_avatar, r.avatar AS renter_avatar,
   (SELECT COUNT(*) FROM messages m WHERE m.booking_id = b.id AND m.sender_id != ?1 AND m.read_at IS NULL) AS unread,
-  (SELECT COUNT(*) FROM condition_reports c WHERE c.booking_id = b.id AND c.kind = 'pickup') AS pickup_done
+  (SELECT COUNT(*) FROM condition_reports c WHERE c.booking_id = b.id AND c.kind = 'pickup') AS pickup_done,
+  (SELECT COUNT(*) FROM reviews v WHERE v.booking_id = b.id AND v.author_id = ?1) AS my_reviewed
   FROM bookings b JOIN items i ON i.id = b.item_id JOIN users o ON o.id = b.owner_id JOIN users r ON r.id = b.renter_id`;
 
 function shape(b) {
   let photo = null;
   try { photo = JSON.parse(b.item_photos)[0] || null; } catch {}
   const { item_photos, deposit_pm, deposit_setup_id, deposit_intent, deposit_transfer_id, checkout_id, payment_intent, charge_id, transfer_id, ...rest } = b;
-  return { ...rest, item_photo: photo, owner_name: b.owner_name.split(" ")[0], renter_name: b.renter_name.split(" ")[0] };
+  const review_until = reviewUntil(b.end_day);
+  return { ...rest, item_photo: photo, owner_name: b.owner_name.split(" ")[0], renter_name: b.renter_name.split(" ")[0],
+    review_until, can_review: b.status === "completed" && !b.my_reviewed && today() <= review_until };
 }
 
 export async function list(request, env) {
@@ -127,7 +165,7 @@ export async function get(request, env, id) {
     env.DB.prepare("SELECT id, name, city, phone, avatar, id_status, id_name FROM users WHERE id = ?").bind(otherId).first(),
     env.DB.prepare("SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? ORDER BY created_at").bind(id).all(),
     env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, user.id).first(),
-    env.DB.prepare("SELECT rating, comment FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, otherId).first(),
+    env.DB.prepare("SELECT rating, comment, published FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, otherId).first(),
     reportsOf(env, id),
   ]);
   await env.DB.prepare("UPDATE messages SET read_at = ? WHERE booking_id = ? AND sender_id != ? AND read_at IS NULL").bind(nowIso(), id, user.id).run();
@@ -135,8 +173,13 @@ export async function get(request, env, id) {
     booking: shape(b), role, today: today(),
     // Nom vérifié par Stripe Identity : montré seulement au propriétaire, une fois la location confirmée.
     other: { id: other.id, name: other.name, city: other.city, avatar: other.avatar, phone: confirmed ? other.phone || null : null,
+      // Note de l'autre membre dans son rôle ici : comme locataire si je suis le loueur, et inversement.
+      stats: (await statsOf(env, other.id))[role === "owner" ? "as_renter" : "as_owner"],
       verified: other.id_status === "verified", verified_name: role === "owner" && confirmed && other.id_status === "verified" ? other.id_name || null : null },
-    messages: messages.results, my_review: myReview, their_review: theirReview,
+    messages: messages.results, my_review: myReview,
+    // Avis de l'autre membre : visible seulement une fois publié (les deux avis laissés, ou délai passé).
+    their_review: theirReview && theirReview.published ? { rating: theirReview.rating, comment: theirReview.comment } : null,
+    their_review_waiting: !!(theirReview && !theirReview.published),
     checks, can_check: { pickup: checkAllowed("pickup", role, b) && !checks.some((c) => c.kind === "pickup"), return: checkAllowed("return", role, b) && !checks.some((c) => c.kind === "return") },
   });
 }
@@ -203,6 +246,7 @@ export async function message(request, env, id) {
 export async function review(request, env, id) {
   const { user, b, role } = await participant(request, env, id);
   if (b.status !== "completed") fail(400, "not_completed");
+  if (today() > reviewUntil(b.end_day)) fail(400, "review_closed");
   const v = await body(request);
   const rating = int(v.rating, 1, 5, 0);
   if (!rating) fail(400, "bad_rating");
@@ -212,7 +256,10 @@ export async function review(request, env, id) {
   ).bind(uid(10), id, b.item_id, user.id, target, rating, str(v.comment, 1000), nowIso()).run();
   if (!res.meta.changes) fail(409, "already_reviewed");
   const item = await env.DB.prepare("SELECT title FROM items WHERE id = ?").bind(b.item_id).first();
-  await notify(env, { userId: target, kind: "review", bookingId: id, actor: user.name.split(" ")[0], item: item?.title || "" });
+  // Les deux avis sont laissés : ils sont publiés ensemble. Sinon, l'autre membre est invité à laisser le sien.
+  const both = await env.DB.prepare("SELECT 1 FROM reviews WHERE booking_id = ? AND author_id = ?").bind(id, target).first();
+  if (both) await env.DB.prepare("UPDATE reviews SET published = 1 WHERE booking_id = ?").bind(id).run();
+  await notify(env, { userId: target, kind: both ? "review" : "review_waiting", bookingId: id, actor: user.name.split(" ")[0], item: item?.title || "" });
   return json({ ok: true }, 201);
 }
 

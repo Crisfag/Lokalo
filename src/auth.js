@@ -1,6 +1,7 @@
 // Comptes et sessions : mot de passe dérivé par PBKDF2, session en cookie HttpOnly.
 import { identityOf, idRequired, idFee } from "./identity.js";
-import { json, fail, body, uid, nowIso, str } from "./util.js";
+import { REVIEW_DAYS } from "./reviews.js";
+import { json, fail, body, uid, nowIso, str, today, addDays } from "./util.js";
 import { sendEmail } from "./notify.js";
 
 const COOKIE = "lk_session";
@@ -84,7 +85,7 @@ export async function logout(request, env) {
 export async function me(request, env) {
   const u = await currentUser(request, env);
   if (!u) return json({ user: null, identity: { required: idRequired(env), fee: idFee(env) } });
-  const [pending, unread, notif, favs] = await Promise.all([
+  const [pending, unread, notif, favs, toReview] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) n FROM bookings WHERE owner_id = ? AND status = 'pending'").bind(u.id).first(),
     env.DB.prepare(
       `SELECT COUNT(*) n FROM messages m JOIN bookings b ON b.id = m.booking_id
@@ -92,9 +93,12 @@ export async function me(request, env) {
     ).bind(u.id).first(),
     env.DB.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL").bind(u.id).first(),
     env.DB.prepare("SELECT item_id FROM favorites WHERE user_id = ?").bind(u.id).all(),
+    // Avis à laisser : locations terminées depuis moins de 48 h, sans avis de ma part.
+    env.DB.prepare(`SELECT COUNT(*) n FROM bookings b WHERE (b.owner_id = ?1 OR b.renter_id = ?1) AND b.status = 'completed' AND b.end_day >= ?2
+                     AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.booking_id = b.id AND v.author_id = ?1)`).bind(u.id, addDays(today(), -REVIEW_DAYS)).first(),
   ]);
   const idr = await env.DB.prepare("SELECT id_status, id_fee_paid_at, id_attempts, id_error, id_name, id_verified_at FROM users WHERE id = ?").bind(u.id).first();
-  return json({ user: u, identity: identityOf(env, idr), pending: pending.n, unread: unread.n, notifications: notif.n, favorites: favs.results.map((f) => f.item_id) });
+  return json({ user: u, identity: identityOf(env, idr), pending: pending.n, unread: unread.n, notifications: notif.n, favorites: favs.results.map((f) => f.item_id), to_review: toReview.n });
 }
 
 export async function updateMe(request, env) {

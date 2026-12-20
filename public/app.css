@@ -1024,3 +1024,15 @@ h1 + .vbadge { margin-top: 2px; }
 .id-ok { display: grid; place-items: center; width: 84px; height: 84px; margin: 0 auto 12px; border-radius: 50%; background: #E3F5EA; border: 2.5px solid #11683A; color: #11683A; }
 .id-ok svg { width: 44px; height: 44px; }
 @media (max-width: 640px) { .id-fee { flex-direction: column; text-align: center; } }
+
+/* Avis croisés */
+.rv-panel h2 { display: flex; align-items: center; gap: 8px; }
+.rv-panel h2 svg { width: 22px; height: 22px; }
+.rv-panel p { margin: 0 0 8px; }
+.rv-closed { display: flex; gap: 6px; align-items: center; margin: 0 0 12px; }
+.rv-closed svg { width: 16px; height: 16px; }
+.rv-role { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted, #6b6b6b); }
+.rv-split { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0; }
+.rv-split > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.st.st-rv { background: #FFF1B8; color: #5a4300; }
+.st.st-rv svg { width: 13px; height: 13px; }

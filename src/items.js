@@ -2,6 +2,7 @@
 import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, percentFor, quote } from "./util.js";
 import { ownerOnline, onlinePercent } from "./stripe.js";
 import { requireUser, currentUser } from "./auth.js";
+import { statsOf } from "./reviews.js";
 
 export const CATEGORIES = ["diy", "garden", "cleaning", "moving", "party", "sport", "photo", "camping", "kids", "other"];
 export const MAX_PHOTOS = 6;
@@ -60,8 +61,8 @@ const firstPhoto = (p) => { try { return JSON.parse(p)[0] || null; } catch { ret
 
 const LIST_SQL = `SELECT i.id, i.title, i.category, i.city, i.postal_code, i.price_day, i.deposit, i.min_days, i.instant_book,
   i.last_minute, i.auto_promo, i.discount_3d, i.discount_7d, i.views, i.photos, i.owner_id, i.created_at, u.name AS owner_name, u.avatar AS owner_avatar,
-  (SELECT ROUND(AVG(rating), 1) FROM reviews r WHERE r.item_id = i.id) AS rating,
-  (SELECT COUNT(*) FROM reviews r WHERE r.item_id = i.id) AS reviews
+  (SELECT ROUND(AVG(rating), 1) FROM reviews r WHERE r.item_id = i.id AND r.target_id = i.owner_id AND r.published = 1) AS rating,
+  (SELECT COUNT(*) FROM reviews r WHERE r.item_id = i.id AND r.target_id = i.owner_id AND r.published = 1) AS reviews
   FROM items i JOIN users u ON u.id = i.owner_id`;
 
 function card(it, st, t) {
@@ -168,8 +169,8 @@ export async function detail(request, env, id) {
   }));
   const [reviews, ownerStats, similarRows, fav, ownerCount] = await Promise.all([
     env.DB.prepare(`SELECT r.rating, r.comment, r.created_at, u.name AS author FROM reviews r JOIN users u ON u.id = r.author_id
-                     WHERE r.item_id = ? AND r.target_id = ? ORDER BY r.created_at DESC LIMIT 30`).bind(id, it.owner_id).all(),
-    env.DB.prepare("SELECT ROUND(AVG(rating),1) rating, COUNT(*) n FROM reviews WHERE target_id = ?").bind(it.owner_id).first(),
+                     WHERE r.item_id = ? AND r.target_id = ? AND r.published = 1 ORDER BY r.created_at DESC LIMIT 30`).bind(id, it.owner_id).all(),
+    statsOf(env, it.owner_id),
     env.DB.prepare(`${LIST_SQL} WHERE i.status = 'active' AND i.id != ? AND (i.category = ? OR i.owner_id = ?) ORDER BY (i.city = ?) DESC, i.created_at DESC LIMIT 8`).bind(id, it.category, it.owner_id, it.city).all(),
     viewer ? env.DB.prepare("SELECT 1 FROM favorites WHERE user_id = ? AND item_id = ?").bind(viewer.id, id).first() : null,
     env.DB.prepare("SELECT COUNT(*) n FROM items WHERE owner_id = ? AND status = 'active'").bind(it.owner_id).first(),
@@ -186,7 +187,7 @@ export async function detail(request, env, id) {
       discount_3d: it.discount_3d, discount_7d: it.discount_7d, views: it.views, deposit_hold: !!it.deposit_hold,
       photos: JSON.parse(it.photos || "[]"), status: it.status, created_at: it.created_at, available_until: it.available_until || null,
     },
-    owner: { id: it.owner_id, name: it.owner_name.split(" ")[0], city: it.owner_city, bio: it.owner_bio, avatar: it.owner_avatar, since: it.owner_since, rating: ownerStats.rating, reviews: ownerStats.n, items: ownerCount.n },
+    owner: { id: it.owner_id, name: it.owner_name.split(" ")[0], city: it.owner_city, bio: it.owner_bio, avatar: it.owner_avatar, since: it.owner_since, rating: ownerStats.as_owner.rating, reviews: ownerStats.as_owner.reviews, as_renter: ownerStats.as_renter, items: ownerCount.n },
     calendar, promos: st.promos, max_photos: MAX_PHOTOS, reviews: reviews.results, mine: !!mine, today: t, similar, favorite: !!fav, pay_online: online, fee_percent: onlinePercent(env, online),
     deposit_card: !!(online && it.deposit_hold && it.deposit > 0),
   });
@@ -364,13 +365,14 @@ export async function publicUser(request, env, id) {
   const u = await env.DB.prepare("SELECT id, name, city, bio, avatar, created_at, id_status FROM users WHERE id = ?").bind(id).first();
   if (!u) fail(404, "not_found");
   const [reviews, stats] = await Promise.all([
-    env.DB.prepare(`SELECT r.rating, r.comment, r.created_at, a.name AS author, i.title AS item FROM reviews r
-                     JOIN users a ON a.id = r.author_id LEFT JOIN items i ON i.id = r.item_id
-                    WHERE r.target_id = ? ORDER BY r.created_at DESC LIMIT 40`).bind(id).all(),
-    env.DB.prepare("SELECT ROUND(AVG(rating),1) rating, COUNT(*) n FROM reviews WHERE target_id = ?").bind(id).first(),
+    env.DB.prepare(`SELECT r.rating, r.comment, r.created_at, a.name AS author, i.title AS item,
+                           CASE WHEN b.owner_id = r.target_id THEN 'owner' ELSE 'renter' END AS as_role FROM reviews r
+                     JOIN users a ON a.id = r.author_id JOIN bookings b ON b.id = r.booking_id LEFT JOIN items i ON i.id = r.item_id
+                    WHERE r.target_id = ? AND r.published = 1 ORDER BY r.created_at DESC LIMIT 40`).bind(id).all(),
+    statsOf(env, id),
   ]);
   return json({
-    user: { id: u.id, name: u.name.split(" ")[0], city: u.city, bio: u.bio, avatar: u.avatar, since: u.created_at, rating: stats.rating, reviews: stats.n, verified: u.id_status === "verified" },
+    user: { id: u.id, name: u.name.split(" ")[0], city: u.city, bio: u.bio, avatar: u.avatar, since: u.created_at, rating: stats.rating, reviews: stats.reviews, as_owner: stats.as_owner, as_renter: stats.as_renter, verified: u.id_status === "verified" },
     reviews: reviews.results.map((r) => ({ ...r, author: r.author.split(" ")[0] })),
   });
 }

@@ -52,6 +52,7 @@ fr: {
 <p>Yuniid agit comme intermédiaire et hébergeur des contenus publiés par les membres. Yuniid n'est pas responsable de l'état, de la sécurité ou de la conformité des objets, ni de l'exécution des locations par les membres, sauf faute de sa part. Yuniid fait de son mieux pour que le site fonctionne en continu, sans pouvoir le garantir. Rien dans ces conditions ne limite les droits que la loi accorde aux consommateurs.</p>
 <h2>11. Comportement et signalement</h2>
 <p>Respect, honnêteté et ponctualité sont attendus de chacun. Les propos insultants, la fraude, les annonces trompeuses et les paiements en dehors de Yuniid pour éviter les frais sont interdits. Tout contenu illégal ou contraire à ces conditions peut être signalé : voir <a href="#/legal/contact">Contact et signalement</a>.</p>
+<p><b>Avis.</b> Après chaque location, le locataire et le loueur peuvent se noter mutuellement (1 à 5 étoiles et un commentaire), dans les 48 heures qui suivent la fin de la location. Les deux avis sont publiés ensemble, ou à la fin de ce délai. Un avis doit être honnête, porter sur la location réellement vécue et ne contenir ni insulte ni donnée personnelle ; Yuniid peut retirer un avis qui ne respecte pas ces règles. Les notes sont affichées sur le profil, séparément comme loueur et comme locataire.</p>
 <h2>12. Modifications</h2>
 <p>Yuniid peut modifier ces conditions. Les membres sont prévenus avant l'entrée en vigueur d'un changement important ; les réservations déjà acceptées restent soumises aux conditions en vigueur au moment de leur acceptation.</p>
 <h2>13. Droit applicable et litiges</h2>
@@ -151,6 +152,7 @@ nl: {
 <p>Yuniid treedt op als tussenpersoon en host van de inhoud die leden publiceren. Yuniid is niet aansprakelijk voor de staat, veiligheid of conformiteit van de voorwerpen, noch voor de uitvoering van de huur door de leden, behalve bij eigen fout. Yuniid doet zijn best om de site continu te laten werken, zonder dat te kunnen garanderen. Niets in deze voorwaarden beperkt de rechten die de wet aan consumenten geeft.</p>
 <h2>11. Gedrag en melden</h2>
 <p>Respect, eerlijkheid en stiptheid worden van iedereen verwacht. Beledigingen, fraude, misleidende advertenties en betalingen buiten Yuniid om de kosten te ontwijken zijn verboden. Illegale inhoud of inhoud in strijd met deze voorwaarden kan gemeld worden: zie <a href="#/legal/contact">Contact en melden</a>.</p>
+<p><b>Reviews.</b> Na elke huurbeurt kunnen huurder en verhuurder elkaar beoordelen (1 tot 5 sterren en een commentaar), binnen 48 uur na het einde van de huur. Beide reviews worden samen gepubliceerd, of aan het einde van die termijn. Een review moet eerlijk zijn, over de werkelijke huurbeurt gaan en geen beledigingen of persoonsgegevens bevatten; Yuniid kan een review verwijderen die deze regels niet respecteert. De scores staan op het profiel, apart als verhuurder en als huurder.</p>
 <h2>12. Wijzigingen</h2>
 <p>Yuniid kan deze voorwaarden wijzigen. Leden worden verwittigd vóór een belangrijke wijziging ingaat; reeds aanvaarde reserveringen blijven onder de voorwaarden die golden bij hun aanvaarding.</p>
 <h2>13. Toepasselijk recht en geschillen</h2>
@@ -250,6 +252,7 @@ en: {
 <p>Yuniid acts as an intermediary and host of the content members publish. Yuniid is not liable for the condition, safety or conformity of items, nor for how members carry out rentals, except where Yuniid is at fault. Yuniid does its best to keep the site running continuously but cannot guarantee it. Nothing in these terms limits the rights the law gives consumers.</p>
 <h2>11. Conduct and reporting</h2>
 <p>Respect, honesty and punctuality are expected from everyone. Insults, fraud, misleading listings and payments outside Yuniid to avoid fees are forbidden. Illegal content or content breaking these terms can be reported: see <a href="#/legal/contact">Contact and reporting</a>.</p>
+<p><b>Reviews.</b> After each rental, the renter and the owner can rate each other (1 to 5 stars and a comment) within 48 hours of the end of the rental. Both reviews are published together, or when that window ends. A review must be honest, be about the rental that actually took place and contain no insults or personal data; Yuniid may remove a review that breaks these rules. Ratings are shown on the profile, separately as an owner and as a renter.</p>
 <h2>12. Changes</h2>
 <p>Yuniid may change these terms. Members are notified before a significant change takes effect; bookings already accepted remain under the terms in force when they were accepted.</p>
 <h2>13. Governing law and disputes</h2>

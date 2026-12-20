@@ -143,6 +143,19 @@ les 18 ans. Les propriétaires ne paient rien.
 - Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1`
   sur le port 8788, puis `node scripts/smoke-identity.mjs` (26 vérifications).
 
+## Avis croisés (48 h)
+
+Quand une location est terminée, le loueur et le locataire reçoivent automatiquement une demande d'avis
+(notification + e-mail), avec un bouton « Laisser un avis » des deux côtés. Ils ont jusqu'à **2 jours après le
+dernier jour de location** (`REVIEW_DAYS` dans `src/reviews.js`). Un rappel part le dernier jour à qui n'a pas
+encore donné son avis.
+
+- **Avis à l'aveugle** : un avis reste caché tant que l'autre n'a pas donné le sien. Les deux sont publiés ensemble,
+  ou à la fin du délai (la tâche horaire s'en charge). Après le délai, plus d'avis possible.
+- **Deux notes par membre** : « comme loueur » et « comme locataire ». La note d'une annonce ne compte que les avis
+  des locataires sur le propriétaire.
+- Code : `src/reviews.js`, `reviewHousekeeping` dans `src/bookings.js`, migration `0009_avis.sql`.
+
 ## E-mails
 
 Nouvelle demande, réponse, annulation, message, avis, mot de passe oublié : envoyés via

@@ -222,8 +222,8 @@ async function openNotifs(pop) {
   try {
     const d = await api("/api/notifications");
     pop.innerHTML = `<div class="pop-title">${t("nav.notifications")}</div>` + (d.notifications.length
-      ? `<ul class="notif-list">${d.notifications.map((n) => `<li class="${n.read_at ? "" : "new"}"><a href="#/reservation/${n.booking_id}">
-          <span class="notif-ic n-${n.kind}">${icon({ request: "inbox", accepted: "check", declined: "close", cancelled: "close", message: "chat", review: "star", check_pickup: "camera", check_pickup_issues: "camera", check_return: "camera", check_return_issues: "camera" }[n.kind] || "bell")}</span>
+      ? `<ul class="notif-list">${d.notifications.map((n) => `<li class="${n.read_at ? "" : "new"}"><a href="#/reservation/${n.booking_id}${n.kind.startsWith("review_") ? "?avis=1" : ""}">
+          <span class="notif-ic n-${n.kind}">${icon({ request: "inbox", accepted: "check", declined: "close", cancelled: "close", message: "chat", review: "star", review_request: "star", review_reminder: "star", review_waiting: "star", check_pickup: "camera", check_pickup_issues: "camera", check_return: "camera", check_return_issues: "camera" }[n.kind] || "bell")}</span>
           <span><span class="notif-t">${t("notif." + n.kind, { actor: esc(n.actor), item: esc(n.item_title) })}</span><small>${ago(n.created_at)}</small></span></a></li>`).join("")}</ul>`
       : `<p class="pop-empty">${t("notif.none")}</p>`);
     if (S.notifs) { await api("/api/notifications/read", { method: "POST", json: {} }); S.notifs = 0; paintCounts(); }
@@ -233,7 +233,7 @@ async function openNotifs(pop) {
 async function refreshMe() {
   try {
     const d = await api("/api/me", { auth: false });
-    S.me = d.user; S.identity = d.identity || null; S.pending = d.pending || 0; S.unread = d.unread || 0; S.notifs = d.notifications || 0; S.favs = new Set(d.favorites || []);
+    S.me = d.user; S.identity = d.identity || null; S.toReview = d.to_review || 0; S.pending = d.pending || 0; S.unread = d.unread || 0; S.notifs = d.notifications || 0; S.favs = new Set(d.favorites || []);
   } catch { S.me = null; }
 }
 
@@ -380,7 +380,7 @@ async function pageHome() {
 }
 
 function faq(n = 99) {
-  const qs = ["pay", "fees", ...(S.identity && S.identity.required ? ["id"] : []), "wallet", "check", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
+  const qs = ["pay", "fees", ...(S.identity && S.identity.required ? ["id"] : []), "reviews", "wallet", "check", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
   return `<div class="faq">${qs.map((k) => `<details><summary>${t("faq." + k + ".q")}${icon("down")}</summary><p>${t("faq." + k + ".a")}</p></details>`).join("")}</div>`;
 }
 
@@ -781,9 +781,9 @@ async function pageMember(id) {
   const u = d.user;
   app.innerHTML = `<div class="wrap page">
     <div class="member-head">${avatar(u.name, u.avatar, "av-xl")}
-      <div><h1>${esc(u.name)}</h1>${vbadge(u.verified)}<p class="muted">${icon("pin")}${esc(u.city)} · ${t("item.since", { d: dayFmt(u.since, { month: "long", year: "numeric" }) })}</p><p>${rating(u.rating, u.reviews)}</p>${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ""}</div></div>
+      <div><h1>${esc(u.name)}</h1>${vbadge(u.verified)}<p class="muted">${icon("pin")}${esc(u.city)} · ${t("item.since", { d: dayFmt(u.since, { month: "long", year: "numeric" }) })}</p><div class="rv-split"><span>${t("rv.as_owner_l")} ${rating(u.as_owner.rating, u.as_owner.reviews)}</span><span>${t("rv.as_renter_l")} ${rating(u.as_renter.rating, u.as_renter.reviews)}</span></div>${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ""}</div></div>
     <section class="sec"><div class="sec-head"><h2>${t("user.items", { n: esc(u.name) })}</h2></div>${list.items.length ? grid(list.items) : hint(t("user.none"), "diy")}</section>
-    <section class="sec"><h2>${t("user.reviews")}</h2>${d.reviews.length ? `<ul class="reviews">${d.reviews.map((r) => `<li>${avatar(r.author, "", "av-s")}<div><div class="rv-head"><b>${esc(r.author)}</b>${rating(r.rating)}<small>${esc(r.item || "")}</small></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</div></li>`).join("")}</ul>` : hint(t("item.no_reviews"), "party")}</section>
+    <section class="sec"><h2>${t("user.reviews")}</h2>${d.reviews.length ? `<ul class="reviews">${d.reviews.map((r) => `<li>${avatar(r.author, "", "av-s")}<div><div class="rv-head"><b>${esc(r.author)}</b>${rating(r.rating)}<small>${t(r.as_role === "owner" ? "rv.from_renter" : "rv.from_owner")}${r.item ? " · " + esc(r.item) : ""}</small></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</div></li>`).join("")}</ul>` : hint(t("item.no_reviews"), "party")}</section>
   </div>`;
 }
 
@@ -873,12 +873,13 @@ function bookingRow(b, role) {
     ? `<button class="btn btn-ink btn-sm" data-act="accept" data-id="${b.id}">${t("bk.accept")}</button><button class="btn btn-ghost btn-sm" data-act="decline" data-id="${b.id}">${t("bk.decline")}</button>`
     : role === "renter" && payDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("pay.btn.short")}</a>`
     : role === "renter" && cardDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("lock")}${t("dep.btn.short")}</a>`
-    : role === "renter" && checkDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("camera")}${t("chk.todo")}</a>` : "";
+    : role === "renter" && checkDue(b) ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}">${icon("camera")}${t("chk.todo")}</a>`
+    : b.can_review ? `<a class="btn btn-ink btn-sm" href="#/reservation/${b.id}?avis=1">${icon("star")}${t("rv.leave")}</a>` : "";
   return `<li class="row-item">
     <a class="ri-img" href="#/reservation/${b.id}">${b.item_photo ? `<img src="${photoUrl(b.item_photo)}" alt="" loading="lazy">` : icon("box")}</a>
     <div class="ri-body"><a href="#/reservation/${b.id}"><b>${esc(b.item_title)}</b></a>
       <span class="muted small">${other} · ${b.start_day === b.end_day ? dayFmt(b.start_day) : `${dayFmt(b.start_day)} → ${dayFmt(b.end_day)}`} · ${b.total ? money(b.total + (role === "renter" ? b.fee : 0)) : t("card.free")}</span>
-      <span class="ri-tags">${statusPill(b.status)}${payPill(b)}${depPill(b)}${role === "renter" && checkDue(b) ? `<span class="st st-lm">${icon("camera")}${t("chk.todo")}</span>` : ""}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
+      <span class="ri-tags">${statusPill(b.status)}${b.can_review ? `<span class="st st-rv">${icon("star")}${t("rv.until", { d: dayFmt(b.review_until, { weekday: "short", day: "numeric", month: "short" }) })}</span>` : ""}${payPill(b)}${depPill(b)}${role === "renter" && checkDue(b) ? `<span class="st st-lm">${icon("camera")}${t("chk.todo")}</span>` : ""}${b.last_minute && b.status === "pending" ? `<span class="st st-lm">${icon("clock")}${t("bk.lastminute")}</span>` : ""}${b.unread ? `<span class="st st-msg">${icon("chat")}${b.unread}</span>` : ""}</span>
     </div>
     <div class="ri-acts">${acts}<a class="btn btn-ghost btn-sm" href="#/reservation/${b.id}">${t("bk.open")}</a></div></li>`;
 }
@@ -987,12 +988,14 @@ async function pageSpace(q) {
     const pending = req.bookings.filter((b) => b.status === "pending");
     const upcoming = [...req.bookings.map((b) => [b, "owner"]), ...rent.bookings.map((b) => [b, "renter"])].filter(([b]) => b.status === "accepted").sort((a, b) => a[0].start_day.localeCompare(b[0].start_day));
     const earned = mine.items.reduce((s, i) => s + i.earned, 0);
+    const toRev = [...req.bookings.map((b) => [b, "owner"]), ...rent.bookings.map((b) => [b, "renter"])].filter(([b]) => b.can_review);
     const sugg = mine.items.filter((i) => i.suggest_promo);
     el.innerHTML = `${H(t("dash.hello", { name: esc(S.me.name.split(" ")[0]) }))}
       <p class="summary">${t("dash.summary", { items: mine.items.filter((i) => i.status === "active").length, pending: pending.length, upcoming: upcoming.length, earned: money(earned) })}</p>
       ${sugg.length ? `<section class="panel panel-sun"><div class="panel-head">${icon("tag")}<div><h2>${t("dash.tomorrow")}</h2><p>${t("dash.tomorrow.lead")} <b>${dayFmt(mine.tomorrow, { weekday: "long", day: "numeric", month: "long" })}</b></p></div></div>
         <ul class="sugg">${sugg.map((i) => `<li><span class="sugg-t"><b>${esc(i.title)}</b><small>${money(i.price_day)} ${t("card.day")}</small></span>
           <span class="sugg-b">${[10, 20, 30].map((p) => `<button class="pill-btn ${p === 20 ? "on" : ""}" data-promo="${i.id}" data-p="${p}">−${p} % · ${money(Math.round(i.price_day * (100 - p) / 100))}</button>`).join("")}</span></li>`).join("")}</ul></section>` : ""}
+      ${toRev.length ? `<section class="panel panel-sun"><div class="panel-head">${icon("star")}<div><h2>${t("rv.dash.t", { n: toRev.length })}</h2><p>${t("rv.dash.d")}</p></div></div><ul class="rows">${toRev.map(([b, role]) => bookingRow(b, role)).join("")}</ul></section>` : ""}
       <section class="panel"><h2>${t("dash.todo")}</h2>${pending.length ? `<ul class="rows">${pending.map((b) => bookingRow(b, "owner")).join("")}</ul>` : hint(t("dash.todo.none"), "other", `<a class="more-link" href="#/espace?tab=items">${t("dash.tab.items")} ${icon("arrow")}</a>`)}</section>
       <section class="panel"><h2>${t("dash.upcoming")}</h2>${upcoming.length ? `<ul class="rows">${upcoming.slice(0, 6).map(([b, role]) => bookingRow(b, role)).join("")}</ul>` : hint(t("dash.upcoming.none"), "camping", `<a class="more-link" href="#/explorer">${t("nav.explore")} ${icon("arrow")}</a>`)}</section>
       ${!mine.items.length ? `<section class="panel panel-start">${illo("moving", "start-illo")}<div><h2>${t("dash.start.t")}</h2><p>${t("dash.start")}</p><a class="btn btn-ink" href="#/espace/objet/nouveau">${t("dash.items.first")}</a></div></section>` : ""}`;
@@ -1519,7 +1522,7 @@ async function pageBooking(id, q) {
     accept: role === "owner" && b.status === "pending",
     cancel: (b.status === "accepted" && !(d.checks || []).some((c) => c.kind === "pickup")) || (b.status === "pending" && role === "renter"),
     complete: b.status === "accepted" && b.start_day <= d.today && b.payment_status !== "due" && b.deposit_status !== "card_needed",
-    review: b.status === "completed" && !d.my_review,
+    review: !!b.can_review,
   };
   const pickup = d.checks.find((c) => c.kind === "pickup"), ret = d.checks.find((c) => c.kind === "return");
   if (role === "renter" && !pickup) can.complete = false;
@@ -1536,17 +1539,20 @@ async function pageBooking(id, q) {
     ${stepIdx >= 0 ? `<ol class="track">${steps.map((s, i) => `<li class="${i <= stepIdx ? "ok" : ""}">${i < stepIdx || s === "completed" && stepIdx === 3 ? icon("check") : `<span>${i + 1}</span>`}<em>${t("bk.step." + s)}</em></li>`).join("")}</ol>` : ""}
     <div class="bk-layout">
       <div>
+        ${can.review ? `<section class="panel panel-sun rv-panel" id="rvp"><h2>${icon("star")}${t("bk.review")}</h2><form id="rf">
+            <p><b>${t(role === "owner" ? "bk.review.on_renter" : "bk.review.on_owner", { n: esc(o.name.split(" ")[0]) })}</b></p>
+            <p class="small">${t("rv.deadline", { d: dayFmt(b.review_until, { weekday: "long", day: "numeric", month: "long" }) })} ${t(d.their_review_waiting ? "rv.blind.waiting" : "rv.blind", { n: esc(o.name.split(" ")[0]) })}</p>
+            <div class="rate" role="radiogroup" aria-label="${t("bk.review")}">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="r${n}" value="${n}"><label for="r${n}" title="${n}/5">${icon("star")}</label>`).join("")}</div>
+            ${field(t("bk.review.comment"), `<textarea name="comment" rows="3" maxlength="1000" placeholder="${t(role === "owner" ? "rv.ph.renter" : "rv.ph.owner")}"></textarea>`)}
+            <button class="btn btn-ink">${t("bk.review.send")}</button></form></section>`
+          : b.status === "completed" && !d.my_review ? `<p class="small muted rv-closed">${icon("clock")}${t("rv.closed")}</p>` : ""}
         ${checksBlock(b, d, role, o, pickup, ret)}
         <section class="panel chat"><h2>${t("bk.messages")}</h2>
           <div class="thread" id="thread">${d.messages.length ? d.messages.map((m) => `<div class="msg ${m.sender_id === S.me.id ? "me" : ""}"><p>${esc(m.body).replace(/\n/g, "<br>")}</p><small>${m.sender_id === S.me.id ? t("bk.you") : esc(o.name.split(" ")[0])} · ${new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(m.created_at))}</small></div>`).join("") : `<p class="muted center">${t("bk.msg.none")}</p>`}</div>
           <form id="mf" class="msg-form"><textarea name="body" rows="1" maxlength="1500" placeholder="${t("bk.msg.ph")}" required aria-label="${t("bk.msg.ph")}"></textarea><button class="btn btn-ink" aria-label="${t("bk.msg.send")}">${icon("arrow")}</button></form>
         </section>
-        ${can.review ? `<section class="panel"><h2>${t("bk.review")}</h2><form id="rf">
-            <p>${t(role === "owner" ? "bk.review.on_renter" : "bk.review.on_owner", { n: esc(o.name.split(" ")[0]) })}</p>
-            <div class="rate" role="radiogroup" aria-label="${t("bk.review")}">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="r${n}" value="${n}" ${n === 5 ? "checked" : ""}><label for="r${n}" title="${n}/5">${icon("star")}</label>`).join("")}</div>
-            ${field(t("bk.review.comment"), `<textarea name="comment" rows="3" maxlength="1000"></textarea>`)}
-            <button class="btn btn-ink">${t("bk.review.send")}</button></form></section>` : ""}
-        ${d.my_review || d.their_review ? `<section class="panel"><h2>${t("item.reviews")}</h2><ul class="reviews">
+
+        ${d.my_review || d.their_review || d.their_review_waiting ? `<section class="panel"><h2>${t("item.reviews")}</h2>${d.my_review && d.their_review_waiting === false && !d.their_review && b.review_until >= d.today ? `<p class="small muted">${t("rv.mine_waiting", { n: esc(o.name.split(" ")[0]) })}</p>` : ""}${d.their_review_waiting && !d.my_review ? `<p class="small muted">${icon("lock")}${t("rv.their_waiting", { n: esc(o.name.split(" ")[0]) })}</p>` : ""}<ul class="reviews">
             ${d.my_review ? `<li>${avatar(S.me.name, S.me.avatar, "av-s")}<div><div class="rv-head"><b>${t("bk.review.mine")}</b>${rating(d.my_review.rating)}</div>${d.my_review.comment ? `<p>${esc(d.my_review.comment)}</p>` : ""}</div></li>` : ""}
             ${d.their_review ? `<li>${avatar(o.name, o.avatar, "av-s")}<div><div class="rv-head"><b>${esc(o.name.split(" ")[0])}</b>${rating(d.their_review.rating)}</div>${d.their_review.comment ? `<p>${esc(d.their_review.comment)}</p>` : ""}</div></li>` : ""}</ul></section>` : ""}
       </div>
@@ -1581,7 +1587,7 @@ async function pageBooking(id, q) {
             ${can.cancel ? `<button class="btn btn-danger" data-act="cancel">${t("bk.cancel")}</button>` : ""}
           </div></section>
         <section class="panel"><h2>${t("bk.contact")}</h2>
-          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${vbadge(o.verified)}${o.verified_name ? `<small class="muted">${t("id.verified_name", { n: esc(o.verified_name) })}</small>` : ""}${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : `<small class="muted">${t(["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed" ? "bk.contact.no_phone" : b.payment_status === "due" ? "bk.contact.after_pay" : b.deposit_status === "card_needed" ? "bk.contact.after_card" : "bk.contact.hidden")}</small>`}</div></div>
+          <div class="contact">${avatar(o.name, o.avatar, "av-l")}<div><b>${esc(o.name)}</b>${vbadge(o.verified)}<small class="rv-role">${o.stats && o.stats.reviews ? `${rating(o.stats.rating, o.stats.reviews)} ${t(role === "owner" ? "rv.as_renter" : "rv.as_owner")}` : t(role === "owner" ? "rv.new_renter" : "rv.new_owner")}</small>${o.verified_name ? `<small class="muted">${t("id.verified_name", { n: esc(o.verified_name) })}</small>` : ""}${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : `<small class="muted">${t(["accepted", "completed"].includes(b.status) && b.payment_status !== "due" && b.deposit_status !== "card_needed" ? "bk.contact.no_phone" : b.payment_status === "due" ? "bk.contact.after_pay" : b.deposit_status === "card_needed" ? "bk.contact.after_card" : "bk.contact.hidden")}</small>`}</div></div>
           <button type="button" class="btn btn-ghost btn-sm wide" id="tomsg">${icon("chat")}${t("bk.contact.write", { n: esc(o.name.split(" ")[0]) })}</button>
           <p class="small muted tip">${icon("shield")}${t("footer.safety")}</p></section>
       </aside>
@@ -1641,8 +1647,10 @@ async function pageBooking(id, q) {
   if (rf) rf.onsubmit = async (e) => {
     e.preventDefault();
     const v = formData(rf); v.rating = Number(v.rating);
+    if (!v.rating) { toast(t("rv.pick"), "err"); return; }
     try { await api(`/api/bookings/${id}/review`, { method: "POST", json: v }); toast(t("bk.review.done")); pageBooking(id); } catch (err) { toast(errText(err), "err"); }
   };
+  if (q && q.get("avis") && $("#rvp")) setTimeout(() => $("#rvp").scrollIntoView({ behavior: "smooth", block: "start" }), 50);
 }
 
 // ---------- Aide ----------
