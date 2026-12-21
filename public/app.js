@@ -815,7 +815,7 @@ function pageAuth(mode, q) {
     ${signup ? `<p class="small muted center">${t("auth.terms", { c: `<a href="#/legal/conditions">${t("auth.terms.c")}</a>`, p: `<a href="#/legal/confidentialite">${t("auth.terms.p")}</a>` })}</p>` : ""}
   </form>`, signup ? "garden" : "diy");
   const f = $("#af");
-  $$(".switch a", f).forEach((a) => a.href += "?next=" + encodeURIComponent(next));
+  $$(".switch a", f).forEach((a) => a.setAttribute("href", a.getAttribute("href") + "?next=" + encodeURIComponent(next)));
   $(".pw-eye", f).onclick = (e) => { const i = f.password; i.type = i.type === "password" ? "text" : "password"; e.currentTarget.classList.toggle("on"); };
   if (signup) wireCity(f);
   f.onsubmit = async (e) => {
@@ -1158,7 +1158,7 @@ async function pageEdit(id, q = new URLSearchParams()) {
   const host = $("#etab");
   const go = (k) => {
     tab = k;
-    history.replaceState(null, "", `#/espace/objet/${id}?tab=${k}${wizard && !isNew ? "&new=1" : ""}`);
+    setUrl(`#/espace/objet/${id}?tab=${k}${wizard && !isNew ? "&new=1" : ""}`);
     $$(".edit-tabs [data-tab]").forEach((b) => { b.classList.toggle("on", b.dataset.tab === k); b.setAttribute("aria-pressed", b.dataset.tab === k); });
     $$("#steps li").forEach((li, i) => { li.classList.toggle("on", i <= step[k]); if (i === step[k]) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current"); });
     ({ infos: drawInfos, photos: drawPhotoTab, dispos: drawDispos, promos: drawPromoTab })[k]();
@@ -1706,12 +1706,12 @@ async function pageBooking(id, q) {
     catch (err) { toast(errText(err), "err"); }
   };
   if (q && q.get("caution")) {
-    history.replaceState(null, "", "#/reservation/" + id);
+    setUrl("#/reservation/" + id);
     toast(t("dep.back"));
     if (b.deposit_status === "card_needed" || b.deposit_status === "failed") setTimeout(() => { if (here() === "/reservation/" + id) pageBooking(id, null); }, 3000);
   }
   if (q && q.get("paye")) {
-    history.replaceState(null, "", "#/reservation/" + id);
+    setUrl("#/reservation/" + id);
     toast(t("pay.back"));
     if (payDue(b)) setTimeout(() => { if (here() === "/reservation/" + id) pageBooking(id, null); }, 3000);
   }
@@ -1789,6 +1789,8 @@ function goTo(h, replace) {
   history[replace ? "replaceState" : "pushState"](null, "", u);
   route();
 }
+// Change l'adresse affichée sans recharger la page.
+function setUrl(h) { history.replaceState(null, "", PATHS ? String(h).replace(/^#/, "") : h); }
 // Catégories : adresses en français, lisibles (/location/jardin).
 const CAT_SLUG = { diy: "bricolage", garden: "jardin", cleaning: "nettoyage", moving: "demenagement", party: "fete", sport: "sport", photo: "photo-son", camping: "camping", kids: "enfants", other: "autre" };
 const SLUG_CAT = Object.fromEntries(Object.entries(CAT_SLUG).map(([k, v]) => [v, k]));
@@ -1821,6 +1823,8 @@ if (PATHS) {
   window.addEventListener("popstate", route);
   // Anciennes adresses en #/… (liens partagés, retour de Stripe) : converties.
   if (location.hash.startsWith("#/")) history.replaceState(null, "", location.hash.slice(1));
+  // Filet de sécurité : une adresse en #/… arrivée en cours de route est convertie, et la page suit.
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#/")) goTo(location.hash, true); });
 }
 { // ?lang=nl dans l'adresse : la langue de la page (liens hreflang).
   const l = new URLSearchParams(PATHS ? location.search : here().split("?")[1] || "").get("lang");
