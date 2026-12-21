@@ -1062,3 +1062,47 @@ h1 + .vbadge { margin-top: 2px; }
 .seo-pre h1 { font: 800 2rem/1.1 var(--font-bd); margin: 0 0 12px; }
 .seo-pre ul { padding-left: 1.2em; }
 .seo-pre img { max-width: 100%; height: auto; border-radius: var(--r); }
+/* Admin */
+.adm-badge { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--sun); border: 2px solid var(--ink); }
+.adm-period a { display: grid; place-items: center; height: 34px; padding: 0 12px; border-radius: 999px; text-decoration: none; font-weight: 650; font-size: .88rem; color: var(--ink-2); }
+.adm-period a.on { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.adm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.adm-tile { padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--bg); display: grid; gap: 2px; }
+.adm-tile small { color: var(--ink-2); font-weight: 600; font-size: .82rem; }
+.adm-tile b { font: 800 1.9rem/1.1 var(--font-bd); font-variant-numeric: tabular-nums; }
+.adm-tile span { color: var(--ink-3); font-size: .8rem; }
+.adm-chart { margin: 0; }
+.adm-chart figcaption { font-weight: 750; margin-bottom: 10px; }
+.adm-cols { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; height: 150px; align-items: end; border-bottom: 1px solid var(--line-2); }
+.adm-col { position: relative; height: 100%; display: flex; align-items: flex-end; outline: none; }
+.adm-col i { display: block; width: 100%; height: var(--h); min-height: 1px; background: var(--ink); border-radius: 4px 4px 0 0; }
+.adm-col:hover i, .adm-col:focus i { background: #E0A800; }
+.adm-col:hover::after, .adm-col:focus::after { content: attr(data-tip); position: absolute; bottom: calc(var(--h) + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--ink); color: #fff; font-size: .78rem; font-weight: 650; padding: 5px 9px; border-radius: 8px; z-index: 3; pointer-events: none; }
+.adm-axis { display: grid; grid-template-columns: repeat(var(--n, 30), 1fr); font-size: .7rem; color: var(--ink-3); margin-top: 4px; white-space: nowrap; }
+.adm-chart .adm-axis { grid-template-columns: repeat(var(--n), 1fr); }
+.adm-chart { --n: 30; }
+.adm-2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.adm-bars h2, .adm-head h2 { font-size: 1.05rem; margin: 0 0 10px; }
+.adm-bars ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.adm-bars li { display: grid; grid-template-columns: minmax(90px, 38%) 1fr auto; gap: 10px; align-items: center; font-size: .9rem; }
+.adm-bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-bb { height: 10px; background: var(--bg-3); border-radius: 999px; overflow: hidden; }
+.adm-bb i { display: block; height: 100%; background: var(--ink); border-radius: 999px; }
+.adm-bars b { font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+.adm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.adm-latest { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.adm-latest li { display: grid; gap: 1px; }
+.adm-latest small { color: var(--ink-3); }
+.adm-search { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.adm-search input { flex: 1 1 220px; height: 42px; padding: 0 14px; border: 1.5px solid var(--line-2); border-radius: 12px; font: inherit; }
+.adm-search select { height: 42px; border: 1.5px solid var(--line-2); border-radius: 12px; padding: 0 10px; font: inherit; background: #fff; }
+.adm-table-wrap { overflow-x: auto; border: 1.5px solid var(--line); border-radius: 16px; }
+.adm-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.adm-table th { text-align: left; font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-2); background: var(--bg-2); padding: 10px 12px; white-space: nowrap; }
+.adm-table td { padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+.adm-table td small { display: block; color: var(--ink-3); font-size: .78rem; }
+.adm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.adm-table .st { margin: 0 4px 4px 0; }
+.adm-pages { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.adm-pages a { min-width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1.5px solid var(--line-2); text-decoration: none; }
+.adm-pages a.on { background: var(--ink); color: #fff; border-color: var(--ink); }

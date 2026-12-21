@@ -8,6 +8,7 @@ import * as deposit from "./deposit.js";
 import * as wallet from "./wallet.js";
 import * as checks from "./checks.js";
 import * as seo from "./seo.js";
+import * as admin from "./admin.js";
 import * as identity from "./identity.js";
 
 const routes = [
@@ -42,6 +43,11 @@ const routes = [
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/checks\/(pickup|return)\/photo$/, checks.uploadPhoto],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/checks\/(pickup|return)$/, checks.submit],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/handover\/(pickup|return)$/, checks.handover],
+  ["POST", /^\/api\/t$/, admin.track],
+  ["GET", /^\/api\/admin\/overview$/, admin.overview],
+  ["GET", /^\/api\/admin\/users$/, admin.users],
+  ["GET", /^\/api\/admin\/users\.csv$/, admin.usersCsv],
+  ["GET", /^\/api\/admin\/activity$/, admin.activity],
   ["GET", /^\/api\/bookings\/([a-z0-9]+)\/checks\/(pickup|return)\/([a-z0-9]+\.(?:jpg|png|webp))$/, checks.photo],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit-card$/, deposit.saveCard],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit$/, deposit.decide],

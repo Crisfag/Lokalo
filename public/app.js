@@ -163,6 +163,7 @@ function header() {
             <a href="#/espace?tab=earnings">${icon("euro")}${t("dash.tab.earnings")}</a>
             <a href="#/espace?tab=settings">${icon("settings")}${t("dash.tab.settings")}</a>
             ${S.identity && (S.identity.required || S.identity.verified) ? `<a href="#/verification">${icon("shield")}${t(S.identity.verified ? "id.menu.done" : "id.menu")}</a>` : ""}
+            ${S.me && S.me.is_admin ? `<a href="#/admin">${icon("settings")}${t("adm.menu")}</a>` : ""}
             <hr><a href="#/aide">${icon("help")}${t("nav.help")}</a>
             <button type="button" id="logout">${icon("logout")}${t("nav.logout")}</button>
           </div></div>`
@@ -821,7 +822,7 @@ function pageAuth(mode, q) {
     e.preventDefault();
     const btn = f.querySelector("button.btn"); btn.disabled = true;
     try {
-      await api(`/api/auth/${signup ? "signup" : "login"}`, { method: "POST", json: { ...formData(f), lang: S.lang }, auth: false });
+      await api(`/api/auth/${signup ? "signup" : "login"}`, { method: "POST", json: { ...formData(f), lang: S.lang, origin: visitOrigin() }, auth: false });
       await refreshMe();
       goTo("#" + next);
     } catch (err) { $("#aerr").textContent = errText(err); btn.disabled = false; }
@@ -1826,6 +1827,122 @@ if (PATHS) {
   if (["fr", "nl", "en"].includes(l)) { S.lang = l; store.set("lk_lang", l); }
 }
 
+// ---------- Mesure d'audience (sans cookie) ----------
+// La provenance de la visite (site précédent, campagne utm_…) est gardée le temps de la session.
+function visitOrigin() {
+  try {
+    const k = "yu_origin", have = sessionStorage.getItem(k);
+    if (have) return JSON.parse(have);
+    const q = new URLSearchParams(location.search), ref = document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : "";
+    const o = { ref, landing: location.pathname, utm_source: q.get("utm_source") || "", utm_medium: q.get("utm_medium") || "", utm_campaign: q.get("utm_campaign") || "" };
+    sessionStorage.setItem(k, JSON.stringify(o)); return o;
+  } catch { return {}; }
+}
+function trackView(path) {
+  if (!PATHS || navigator.webdriver) return;
+  const o = visitOrigin();
+  fetch("/api/t", { method: "POST", keepalive: true, credentials: "same-origin", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ path, ref: o.ref, utm_source: o.utm_source, utm_medium: o.utm_medium, utm_campaign: o.utm_campaign, lang: S.lang }) }).catch(() => {});
+}
+
+// ---------- Admin ----------
+async function pageAdmin(q) {
+  if (!S.me) { goTo("#/connexion?next=/admin"); return; }
+  if (!S.me.is_admin) throw Object.assign(new Error("not_found"), { status: 404 });
+  setMeta(t("adm.title"));
+  const TABS = [["overview", "home"], ["members", "user"], ["traffic", "search"], ["activity", "calendar"]];
+  const tab = TABS.some(([k]) => k === q.get("tab")) ? q.get("tab") : "overview";
+  const days = [7, 30, 90, 365].includes(Number(q.get("days"))) ? Number(q.get("days")) : 30;
+  const link = (o) => "#/admin?" + new URLSearchParams({ tab, days, ...o });
+  app.innerHTML = `<div class="wrap page space adm">
+    <aside class="space-nav"><div class="space-me"><span class="adm-badge">${icon("shield")}</span><div><b>${t("adm.title")}</b><small>Yuniid</small></div></div>
+      <nav aria-label="${t("adm.title")}">${TABS.map(([k, ic]) => `<a href="#/admin?tab=${k}&days=${days}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${icon(ic)}<span>${t("adm.tab." + k)}</span></a>`).join("")}</nav></aside>
+    <div class="space-main" id="tab">${loading()}</div></div>`;
+  const el = $("#tab");
+  const nf = (n) => new Intl.NumberFormat(locale()).format(n || 0);
+  const dt = (iso, o = { day: "numeric", month: "short", year: "numeric" }) => iso ? new Intl.DateTimeFormat(locale(), o).format(new Date(iso)) : "—";
+  const period = `<div class="seg adm-period" role="group" aria-label="${t("adm.period")}">${[7, 30, 90, 365].map((d) => `<a href="${link({ days: d })}" class="${d === days ? "on" : ""}">${t("adm.days", { n: d })}</a>`).join("")}</div>`;
+  const H = (title, extra = "") => `<div class="space-title"><h1>${title}</h1>${extra}</div>`;
+  const tile = (label, value, sub = "") => `<div class="adm-tile"><small>${label}</small><b>${value}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  // Barres verticales par jour (une seule série) ; survol : jour et valeur.
+  const columns = (series, key, label) => {
+    const max = Math.max(1, ...series.map((x) => x[key]));
+    const step = Math.ceil(series.length / 6);
+    return `<figure class="adm-chart"><figcaption>${label}</figcaption>
+      <div class="adm-cols" style="--n:${series.length}">${series.map((x) => `<span class="adm-col" tabindex="0" style="--h:${(x[key] / max) * 100}%" data-tip="${dt(x.day, { weekday: "short", day: "numeric", month: "short" })} · ${nf(x[key])}"><i></i></span>`).join("")}</div>
+      <div class="adm-axis">${series.map((x, i) => `<span>${i % step === 0 ? dt(x.day, { day: "numeric", month: "short" }) : ""}</span>`).join("")}</div>
+      <p class="small muted">${t("adm.max", { n: nf(max) })}</p></figure>`;
+  };
+  // Liste en barres horizontales, valeur écrite à côté.
+  const bars = (title, rows, k = "k", v = "n", fmt = (x) => esc(x)) => {
+    const max = Math.max(1, ...rows.map((r) => r[v]));
+    return `<section class="panel adm-bars"><h2>${title}</h2>${rows.length ? `<ul>${rows.map((r) => `<li><span class="adm-bl">${fmt(r[k])}</span><span class="adm-bb"><i style="width:${(r[v] / max) * 100}%"></i></span><b>${nf(r[v])}</b></li>`).join("")}</ul>` : `<p class="muted small">${t("adm.none")}</p>`}</section>`;
+  };
+  const DEV = { mobile: t("adm.dev.mobile"), desktop: t("adm.dev.desktop"), tablet: t("adm.dev.tablet") };
+  try {
+    if (tab === "overview" || tab === "traffic") {
+      const d = await api(`/api/admin/overview?days=${days}`);
+      const bk = d.bookings, nb = Object.values(bk).reduce((a, x) => a + x, 0);
+      if (tab === "overview") {
+        el.innerHTML = H(t("adm.tab.overview"), period) + `
+          <div class="adm-tiles">
+            ${tile(t("adm.k.members"), nf(d.users.total), t("adm.k.new", { n: nf(d.users.recent), d: days }))}
+            ${tile(t("adm.k.visitors"), nf(d.visitors), t("adm.k.today", { n: nf(d.today_visits.visitors) }))}
+            ${tile(t("adm.k.conv"), d.conversion === null ? "—" : String(d.conversion).replace(".", S.lang === "en" ? "." : ",") + " %", t("adm.k.conv.d"))}
+            ${tile(t("adm.k.items"), nf(d.items.active), t("adm.k.new", { n: nf(d.items.recent), d: days }))}
+            ${tile(t("adm.k.bookings"), nf(nb), t("adm.k.done", { n: nf(bk.completed || 0) }))}
+            ${tile(t("adm.k.fees"), money(d.money.fees), t("adm.k.volume", { a: money(d.money.volume) }))}
+            ${tile(t("adm.k.verified"), nf(d.users.verified), t("adm.k.payouts", { n: nf(d.users.payouts) }))}
+            ${tile(t("adm.k.active"), nf(d.users.active), t("adm.k.active.d", { d: days }))}
+          </div>
+          <section class="panel">${columns(d.series, "visitors", t("adm.chart.visitors"))}</section>
+          <section class="panel">${columns(d.series, "signups", t("adm.chart.signups"))}</section>
+          <div class="adm-2">${bars(t("adm.sources"), d.sources, "source", "visitors")}${bars(t("adm.signup_sources"), d.signup_sources)}</div>
+          <section class="panel"><div class="adm-head"><h2>${t("adm.latest")}</h2><a class="btn btn-ghost btn-sm" href="${link({ tab: "members" })}">${t("adm.see_all")}</a></div>
+            <ul class="adm-latest">${d.new_users.map((u) => `<li><b>${esc(u.name)}</b><a href="mailto:${esc(u.email)}">${esc(u.email)}</a><small>${esc(u.city || "")} · ${dt(u.created_at)} · ${esc(u.signup_source || "—")}</small></li>`).join("")}</ul></section>`;
+      } else {
+        el.innerHTML = H(t("adm.tab.traffic"), period) + `
+          <div class="adm-tiles">${tile(t("adm.k.visitors"), nf(d.visitors))}${tile(t("adm.k.views"), nf(d.views))}${tile(t("adm.k.ppv"), d.visitors ? String(Math.round((d.views / d.visitors) * 10) / 10).replace(".", S.lang === "en" ? "." : ",") : "—")}${tile(t("adm.k.conv"), d.conversion === null ? "—" : String(d.conversion).replace(".", S.lang === "en" ? "." : ",") + " %")}</div>
+          <section class="panel">${columns(d.series, "visitors", t("adm.chart.visitors"))}</section>
+          <section class="panel">${columns(d.series, "views", t("adm.chart.views"))}</section>
+          <div class="adm-2">${bars(t("adm.sources"), d.sources, "source", "visitors")}${bars(t("adm.refs"), d.refs)}</div>
+          <div class="adm-2">${bars(t("adm.pages"), d.pages, "path", "views")}${bars(t("adm.devices"), d.devices, "k", "n", (x) => esc(DEV[x] || x))}</div>
+          <div class="adm-2">${bars(t("adm.countries"), d.countries, "k", "n", (x) => { try { return esc(new Intl.DisplayNames([locale()], { type: "region" }).of(x)); } catch { return esc(x); } })}${bars(t("adm.langs"), d.langs, "k", "n", (x) => esc({ fr: "Français", nl: "Nederlands", en: "English" }[x] || x))}</div>
+          <p class="small muted">${icon("lock")} ${t("adm.privacy")}</p>
+          <p class="small muted">${t("adm.utm")}</p>`;
+      }
+    } else if (tab === "members") {
+      const sort = ["recent", "name", "seen", "items"].includes(q.get("sort")) ? q.get("sort") : "recent";
+      const d = await api(`/api/admin/users?${new URLSearchParams({ q: q.get("q") || "", sort, page: q.get("page") || 1 })}`);
+      const pages = Math.ceil(d.total / d.per);
+      el.innerHTML = H(t("adm.tab.members"), `<a class="btn btn-ink btn-sm" href="/api/admin/users.csv" download>${icon("down")}${t("adm.csv")}</a>`) + `
+        <form class="adm-search" id="admq"><input name="q" type="search" value="${esc(q.get("q") || "")}" placeholder="${t("adm.search")}" aria-label="${t("adm.search")}">
+          <select name="sort" aria-label="${t("adm.sort")}">${["recent", "name", "seen", "items"].map((k) => `<option value="${k}" ${k === sort ? "selected" : ""}>${t("adm.sort." + k)}</option>`).join("")}</select>
+          <button class="btn btn-ghost btn-sm">${icon("search")}${t("adm.go")}</button></form>
+        <p class="muted small">${t("adm.count", { n: nf(d.total) })}</p>
+        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>${t("adm.c.name")}</th><th>${t("adm.c.email")}</th><th>${t("adm.c.city")}</th><th>${t("adm.c.joined")}</th><th>${t("adm.c.source")}</th><th>${t("adm.c.seen")}</th><th>${t("adm.c.items")}</th><th>${t("adm.c.rentals")}</th><th>${t("adm.c.status")}</th></tr></thead>
+        <tbody>${d.users.map((u) => `<tr>
+          <td><a href="#/membre/${u.id}"><b>${esc(u.name)}</b></a>${u.is_admin ? ` <span class="st st-accepted">admin</span>` : ""}</td>
+          <td><a href="mailto:${esc(u.email)}">${esc(u.email)}</a>${u.phone ? `<small>${esc(u.phone)}</small>` : ""}</td>
+          <td>${esc(u.city || "—")}${u.postal_code ? ` <small>${esc(u.postal_code)}</small>` : ""}</td>
+          <td>${dt(u.created_at)}</td>
+          <td>${esc(u.signup_source || "—")}${u.signup_ref ? `<small>${esc(u.signup_ref)}</small>` : ""}${u.signup_campaign ? `<small>${esc(u.signup_campaign)}</small>` : ""}${u.signup_landing ? `<small>${t("adm.landing")} ${esc(u.signup_landing)}</small>` : ""}</td>
+          <td>${dt(u.last_seen_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+          <td class="num">${u.items}</td><td class="num">${u.rentals}${u.lendings ? `<small>${t("adm.lent", { n: u.lendings })}</small>` : ""}</td>
+          <td>${u.id_status === "verified" ? `<span class="st st-accepted">${icon("shield")}${t("adm.verified")}</span>` : ""}${u.payouts_ready ? `<span class="st st-pay-paid">${icon("euro")}${t("adm.payouts")}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>
+        ${pages > 1 ? `<nav class="adm-pages">${Array.from({ length: pages }, (_, i) => `<a href="${link({ q: q.get("q") || "", sort, page: i + 1 })}" class="${i + 1 === d.page ? "on" : ""}">${i + 1}</a>`).join("")}</nav>` : ""}`;
+      $("#admq").onsubmit = (e) => { e.preventDefault(); const f = formData(e.target); goTo(link({ q: f.q, sort: f.sort })); };
+    } else {
+      const d = await api("/api/admin/activity");
+      el.innerHTML = H(t("adm.tab.activity")) + `
+        <section class="panel"><h2>${t("adm.bookings")}</h2>${d.bookings.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>${t("adm.c.item")}</th><th>${t("adm.c.renter")}</th><th>${t("adm.c.owner")}</th><th>${t("adm.c.dates")}</th><th>${t("adm.c.amount")}</th><th>${t("adm.c.status")}</th></tr></thead><tbody>
+          ${d.bookings.map((b) => `<tr><td><b>${esc(b.title)}</b><small>${dt(b.created_at)}</small></td><td>${esc(b.renter)}</td><td>${esc(b.owner)}</td><td>${dayFmt(b.start_day, { day: "numeric", month: "short" })} → ${dayFmt(b.end_day, { day: "numeric", month: "short" })}</td><td class="num">${money(b.total + b.fee)}${b.fee ? `<small>${t("adm.fee", { a: money(b.fee) })}</small>` : ""}</td><td>${statusPill(b.status)}${payPill(b)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${t("adm.none")}</p>`}</section>
+        <section class="panel"><h2>${t("adm.items")}</h2>${d.items.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>${t("adm.c.item")}</th><th>${t("adm.c.owner")}</th><th>${t("adm.c.city")}</th><th>${t("adm.c.price")}</th><th>${t("adm.c.views")}</th><th>${t("adm.c.joined")}</th></tr></thead><tbody>
+          ${d.items.map((i) => `<tr><td><a href="#/objet/${i.id}"><b>${esc(i.title)}</b></a>${i.status !== "active" ? ` <small>${t("item.paused")}</small>` : ""}</td><td>${esc(i.owner)}</td><td>${esc(i.city)}</td><td class="num">${i.price_day ? money(i.price_day) : t("card.free")}</td><td class="num">${nf(i.views)}</td><td>${dt(i.created_at)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${t("adm.none")}</p>`}</section>`;
+    }
+  } catch (e) { if (e.status === 403) throw Object.assign(new Error("not_found"), { status: 404 }); throw e; }
+}
+
 // ---------- Routeur ----------
 async function route() {
   const [path, qs] = here().replace(/^\//, "").split("?");
@@ -1833,6 +1950,7 @@ async function route() {
   const p = path.split("/").filter(Boolean);
   document.documentElement.lang = S.lang;
   setMeta();
+  trackView("/" + p.join("/"));
   header();
   window.scrollTo(0, 0);
   document.body.dataset.page = p[0] || "home";
@@ -1854,6 +1972,7 @@ async function route() {
     else if (p[0] === "espace" && p[1] === "objet" && p[2]) await pageEdit(p[2], q);
     else if (p[0] === "espace") await pageSpace(q);
     else if (p[0] === "reservation" && p[1]) await pageBooking(p[1], q);
+    else if (p[0] === "admin") await pageAdmin(q);
     else throw Object.assign(new Error("not_found"), { status: 404 });
   } catch (e) {
     if (e.status === 401) return;

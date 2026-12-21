@@ -1,4 +1,5 @@
 // Comptes et sessions : mot de passe dérivé par PBKDF2, session en cookie HttpOnly.
+import { sourceOf } from "./admin.js";
 import { identityOf, idRequired, idFee } from "./identity.js";
 import { REVIEW_DAYS } from "./reviews.js";
 import { json, fail, body, uid, nowIso, str, today, addDays } from "./util.js";
@@ -28,7 +29,7 @@ export async function currentUser(request, env) {
   const m = (request.headers.get("cookie") || "").match(new RegExp(`${COOKIE}=([a-z0-9]+)`));
   if (!m) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.payouts_ready, u.id_status, u.created_at
+    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.payouts_ready, u.id_status, u.created_at, u.is_admin, u.last_seen_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > ?`
   ).bind(m[1], nowIso()).first();
@@ -37,6 +38,11 @@ export async function currentUser(request, env) {
 export async function requireUser(request, env) {
   const u = await currentUser(request, env);
   if (!u) fail(401, "login_required");
+  // Dernière visite (au plus une écriture toutes les 10 minutes).
+  if (!u.last_seen_at || u.last_seen_at < new Date(Date.now() - 600e3).toISOString()) {
+    const w = env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(nowIso(), u.id).run();
+    if (env.ctx) env.ctx.waitUntil(w.catch(() => {})); else await w.catch(() => {});
+  }
   return u;
 }
 
@@ -48,6 +54,14 @@ async function openSession(env, userId) {
 }
 
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+
+// Provenance d'une inscription (première visite de la personne, gardée par le navigateur le temps de la session).
+function signupOrigin(b, request) {
+  const o = b.origin && typeof b.origin === "object" ? b.origin : {};
+  const ref = (() => { try { return new URL(o.ref).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+  const self = new URL(request.url).hostname.replace(/^www\./, "");
+  return [sourceOf(o.utm_source, ref, self), ref && ref !== self ? ref.slice(0, 80) : null, str(o.landing, 200) || null, str(o.utm_campaign, 60) || null];
+}
 
 export async function signup(request, env) {
   const b = await body(request);
@@ -61,9 +75,9 @@ export async function signup(request, env) {
   const salt = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const id = uid();
   await env.DB.prepare(
-    "INSERT INTO users (id, email, pass_hash, pass_salt, name, city, postal_code, lang, created_at) VALUES (?,?,?,?,?,?,?,?,?)"
+    "INSERT INTO users (id, email, pass_hash, pass_salt, name, city, postal_code, lang, created_at, last_seen_at, signup_source, signup_ref, signup_landing, signup_campaign) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
   ).bind(id, email, await hash(password, salt), salt, name, str(b.city, 60), str(b.postal_code, 4),
-    ["fr", "nl", "en"].includes(b.lang) ? b.lang : "fr", nowIso()).run();
+    ["fr", "nl", "en"].includes(b.lang) ? b.lang : "fr", nowIso(), nowIso(), ...signupOrigin(b, request)).run();
   return json({ ok: true }, 201, { "set-cookie": await openSession(env, id) });
 }
 
@@ -85,6 +99,8 @@ export async function logout(request, env) {
 export async function me(request, env) {
   const u = await currentUser(request, env);
   if (!u) return json({ user: null, identity: { required: idRequired(env), fee: idFee(env) } });
+  if (!u.last_seen_at || u.last_seen_at < new Date(Date.now() - 600e3).toISOString()) await env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(nowIso(), u.id).run();
+  u.is_admin = !!u.is_admin;
   const [pending, unread, notif, favs, toReview] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) n FROM bookings WHERE owner_id = ? AND status = 'pending'").bind(u.id).first(),
     env.DB.prepare(
