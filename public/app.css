@@ -1106,3 +1106,7 @@ h1 + .vbadge { margin-top: 2px; }
 .adm-pages { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .adm-pages a { min-width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1.5px solid var(--line-2); text-decoration: none; }
 .adm-pages a.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+/* Âge dans l'admin : vérifié sur pièce d'identité, ou encore à confirmer. */
+.adm-table td small.age-ok { color: var(--ok, #1d7a45); font-weight: 600; }
+.adm-table td small.age-miss { color: var(--warn, #a35a00); font-weight: 600; }
+.age-form { margin-top: 1.25rem; display: grid; gap: .9rem; }

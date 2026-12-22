@@ -128,20 +128,29 @@ Sans `STRIPE_SECRET_KEY`, le site fonctionne comme avant : tout se paie en main 
 
 ## Vérification d'identité (badge « Membre vérifié »)
 
-Avant sa première location, la personne qui loue vérifie son identité une seule fois avec **Stripe Identity** :
+**Yuniid est réservé aux majeurs (18 ans ou plus).** À l'inscription, date de naissance obligatoire et case
+« Je certifie avoir 18 ans ou plus » ; moins de 18 ans → refusé (`underage`). Les membres inscrits avant cette règle
+confirment leur date de naissance (page `/verification`, `PUT /api/me/birth`) avant de publier ou de louer.
+L'admin montre l'âge (déclaré ou vérifié sur pièce d'identité) et filtre les âges manquants.
+
+Avant de publier une annonce, de louer ou d'accepter une location, chaque membre vérifie son identité une seule fois avec **Stripe Identity** :
 photo recto/verso de sa pièce d'identité (carte, passeport ou permis) et selfie en direct. Stripe vérifie que le
 document est authentique et que le visage correspond, et garde ces images ; Yuniid ne reçoit que le résultat et le
-nom vérifié (montré au propriétaire une fois la location confirmée). La date de naissance sert seulement à vérifier
-les 18 ans. Les propriétaires ne paient rien.
+nom vérifié (montré à l'autre membre une fois la location confirmée), et la date de naissance lue sur le document,
+qui remplace celle déclarée (`birth_verified = 1`) ; moins de 18 ans → refusé. On ne peut pas non plus louer chez un
+propriétaire non vérifié (`owner_unverified`).
 
-- **Frais uniques** payés par le locataire, avant la vérification (`ID_FEE`, en centimes, 199 par défaut), sur la
+- **Frais uniques** payés par le membre, avant la vérification (`ID_FEE`, en centimes, 199 par défaut), sur la
   page de paiement Stripe. Un essai raté se refait sans repayer, jusqu'à 3 essais.
 - **Activation** : `ID_VERIFY = "1"` dans `wrangler.toml`, une fois Stripe Identity accepté sur le compte Stripe
-  (dashboard.stripe.com/identity/application). Tant que c'est `"0"`, rien ne change pour les membres.
+  (dashboard.stripe.com/identity/application). Tant que c'est `"0"`, seule la majorité déclarée est demandée.
+  Le jour de l'activation, mettre en pause les annonces des propriétaires pas encore vérifiés :
+  `UPDATE items SET status='paused' WHERE status='active' AND owner_id IN (SELECT id FROM users WHERE id_status != 'verified')`
+  (ils les remettent en ligne eux-mêmes une fois vérifiés).
 - **Webhook** : ajouter les événements `identity.verification_session.verified`, `.requires_input`, `.processing`
   et `.canceled` au point de réception Stripe du compte Yuniid (le retour sur le site relit aussi l'état chez Stripe).
 - Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1`
-  sur le port 8788, puis `node scripts/smoke-identity.mjs` (26 vérifications).
+  sur le port 8788, puis `node scripts/smoke-identity.mjs` (28 vérifications).
 
 ## Référencement (SEO)
 

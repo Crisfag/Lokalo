@@ -87,6 +87,9 @@ async function createOne(env, user, b) {
   const item = await env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(str(b.item_id, 40)).first();
   if (!item || item.status !== "active") fail(404, "not_found");
   if (item.owner_id === user.id) fail(400, "own_item");
+  // Le propriétaire aussi doit avoir un compte certifié (réservation instantanée comprise).
+  const owner = await env.DB.prepare("SELECT birth_date, id_status FROM users WHERE id = ?").bind(item.owner_id).first();
+  try { requireVerified(env, owner || {}); } catch { fail(409, "owner_unverified"); }
   const t = today();
   const start = b.start_day, end = b.end_day || b.start_day;
   if (!isDay(start) || !isDay(end) || end < start || start < t || start > addDays(t, 365)) fail(400, "bad_dates");
@@ -199,6 +202,7 @@ export async function action(request, env, id) {
   const set = (s) => env.DB.prepare("UPDATE bookings SET status = ?, updated_at = ? WHERE id = ?").bind(s, now, id).run();
   if (a === "accept" || a === "decline") {
     if (role !== "owner" || b.status !== "pending") fail(400, "not_allowed");
+    if (a === "accept") requireVerified(env, user);
     if (a === "decline") { await set("declined"); await tell("declined"); return json({ status: "declined" }); }
     if (!(await isAvailable(env, b.item_id, b.start_day, b.end_day))) fail(409, "unavailable");
     await set("accepted");

@@ -2,6 +2,7 @@
 import { json, fail, body, uid, nowIso, today, addDays, isDay, dayRange, str, int, percentFor, quote } from "./util.js";
 import { ownerOnline, onlinePercent } from "./stripe.js";
 import { requireUser, currentUser } from "./auth.js";
+import { requireVerified } from "./identity.js";
 import { statsOf } from "./reviews.js";
 
 export const CATEGORIES = ["diy", "garden", "cleaning", "moving", "party", "sport", "photo", "camping", "kids", "other"];
@@ -237,6 +238,7 @@ export async function setAvailability(request, env, id) {
 
 export async function create(request, env) {
   const user = await requireUser(request, env);
+  requireVerified(env, user);
   const v = readItem(await body(request), user);
   const n = await env.DB.prepare("SELECT COUNT(*) n FROM items WHERE owner_id = ?").bind(user.id).first();
   if (n.n >= 100) fail(400, "too_many_items");
@@ -252,6 +254,8 @@ export async function create(request, env) {
 export async function update(request, env, id) {
   const { user } = await ownedItem(request, env, id);
   const v = readItem(await body(request), user);
+  // Remettre une annonce en ligne demande un compte certifié (une annonce en pause peut toujours être modifiée).
+  if (v.status === "active") requireVerified(env, user);
   await env.DB.prepare(
     `UPDATE items SET title=?, description=?, category=?, city=?, postal_code=?, price_day=?, deposit=?, min_days=?,
        instant_book=?, last_minute=?, auto_promo=?, discount_3d=?, discount_7d=?, status=?, deposit_hold=? WHERE id=?`

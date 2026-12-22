@@ -32,6 +32,7 @@ const routes = [
   ["GET", /^\/api\/me\/identity$/, identity.status],
   ["POST", /^\/api\/me\/identity\/pay$/, identity.payFee],
   ["POST", /^\/api\/me\/identity\/start$/, identity.start],
+  ["PUT", /^\/api\/me\/birth$/, identity.setBirth],
   ["GET", /^\/api\/me\/payouts$/, pay.payoutStatus],
   ["POST", /^\/api\/me\/payouts$/, pay.startOnboarding],
   ["PUT", /^\/api\/me\/payouts\/iban$/, pay.changeIban],

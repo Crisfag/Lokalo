@@ -1,6 +1,6 @@
 // Comptes et sessions : mot de passe dérivé par PBKDF2, session en cookie HttpOnly.
 import { sourceOf } from "./admin.js";
-import { identityOf, idRequired, idFee } from "./identity.js";
+import { identityOf, idRequired, idFee, checkAdult } from "./identity.js";
 import { REVIEW_DAYS } from "./reviews.js";
 import { json, fail, body, uid, nowIso, str, today, addDays } from "./util.js";
 import { sendEmail } from "./notify.js";
@@ -29,7 +29,7 @@ export async function currentUser(request, env) {
   const m = (request.headers.get("cookie") || "").match(new RegExp(`${COOKIE}=([a-z0-9]+)`));
   if (!m) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.payouts_ready, u.id_status, u.created_at, u.is_admin, u.last_seen_at
+    `SELECT u.id, u.email, u.name, u.city, u.postal_code, u.phone, u.bio, u.lang, u.avatar, u.email_notifications, u.payouts_ready, u.id_status, u.created_at, u.is_admin, u.last_seen_at, u.birth_date
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > ?`
   ).bind(m[1], nowIso()).first();
@@ -71,13 +71,14 @@ export async function signup(request, env) {
   if (!emailOk(email)) fail(400, "bad_email");
   if (password.length < 8) fail(400, "weak_password");
   if (!name) fail(400, "name_required");
+  const birth = checkAdult(b);
   if (await env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) fail(409, "email_taken");
   const salt = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const id = uid();
   await env.DB.prepare(
-    "INSERT INTO users (id, email, pass_hash, pass_salt, name, city, postal_code, lang, created_at, last_seen_at, signup_source, signup_ref, signup_landing, signup_campaign) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    "INSERT INTO users (id, email, pass_hash, pass_salt, name, city, postal_code, lang, created_at, last_seen_at, signup_source, signup_ref, signup_landing, signup_campaign, birth_date, adult_certified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
   ).bind(id, email, await hash(password, salt), salt, name, str(b.city, 60), str(b.postal_code, 4),
-    ["fr", "nl", "en"].includes(b.lang) ? b.lang : "fr", nowIso(), nowIso(), ...signupOrigin(b, request)).run();
+    ["fr", "nl", "en"].includes(b.lang) ? b.lang : "fr", nowIso(), nowIso(), ...signupOrigin(b, request), birth, nowIso()).run();
   return json({ ok: true }, 201, { "set-cookie": await openSession(env, id) });
 }
 
@@ -113,7 +114,7 @@ export async function me(request, env) {
     env.DB.prepare(`SELECT COUNT(*) n FROM bookings b WHERE (b.owner_id = ?1 OR b.renter_id = ?1) AND b.status = 'completed' AND b.end_day >= ?2
                      AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.booking_id = b.id AND v.author_id = ?1)`).bind(u.id, addDays(today(), -REVIEW_DAYS)).first(),
   ]);
-  const idr = await env.DB.prepare("SELECT id_status, id_fee_paid_at, id_attempts, id_error, id_name, id_verified_at FROM users WHERE id = ?").bind(u.id).first();
+  const idr = await env.DB.prepare("SELECT id_status, id_fee_paid_at, id_attempts, id_error, id_name, id_verified_at, birth_date, birth_verified FROM users WHERE id = ?").bind(u.id).first();
   return json({ user: u, identity: identityOf(env, idr), pending: pending.n, unread: unread.n, notifications: notif.n, favorites: favs.results.map((f) => f.item_id), to_review: toReview.n });
 }
 

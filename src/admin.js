@@ -103,24 +103,35 @@ export async function users(request, env) {
   const q = str(url.searchParams.get("q"), 80).toLowerCase();
   const page = int(url.searchParams.get("page"), 1, 1000, 1), per = 50;
   const order = { recent: "u.created_at DESC", name: "u.name COLLATE NOCASE", seen: "u.last_seen_at DESC", items: "items DESC" }[url.searchParams.get("sort")] || "u.created_at DESC";
-  const where = q ? "WHERE lower(u.email) LIKE ?1 OR lower(u.name) LIKE ?1 OR lower(u.city) LIKE ?1 OR lower(COALESCE(u.signup_source,'')) LIKE ?1" : "";
-  const sql = `SELECT u.id, u.name, u.email, u.city, u.postal_code, u.phone, u.lang, u.created_at, u.last_seen_at, u.id_status, u.payouts_ready, u.is_admin,
+  // Filtre : membres sans date de naissance, ou dont l'âge n'est pas encore vérifié sur pièce d'identité.
+  const only = { birth_missing: "u.birth_date IS NULL", age_unverified: "u.birth_verified = 0" }[url.searchParams.get("only")];
+  const conds = [q ? "(lower(u.email) LIKE ?1 OR lower(u.name) LIKE ?1 OR lower(u.city) LIKE ?1 OR lower(COALESCE(u.signup_source,'')) LIKE ?1)" : "", only || ""].filter(Boolean);
+  const where = conds.length ? "WHERE " + conds.join(" AND ") : "";
+  const sql = `SELECT u.id, u.name, u.email, u.city, u.postal_code, u.phone, u.lang, u.created_at, u.last_seen_at, u.id_status, u.payouts_ready, u.is_admin, u.birth_date, u.birth_verified,
       u.signup_source, u.signup_ref, u.signup_landing, u.signup_campaign,
       (SELECT COUNT(*) FROM items i WHERE i.owner_id = u.id) items,
       (SELECT COUNT(*) FROM bookings b WHERE b.renter_id = u.id) rentals,
       (SELECT COUNT(*) FROM bookings b WHERE b.owner_id = u.id AND b.status IN ('accepted','completed')) lendings
     FROM users u ${where} ORDER BY ${order} LIMIT ${per} OFFSET ${(page - 1) * per}`;
   const rows = q ? await all(env, sql, `%${q}%`) : await all(env, sql);
-  const total = q ? (await one(env, `SELECT COUNT(*) n FROM users u ${where}`, `%${q}%`)).n : (await one(env, "SELECT COUNT(*) n FROM users")).n;
-  return json({ users: rows.map((r) => ({ ...r, payouts_ready: !!r.payouts_ready, is_admin: !!r.is_admin })), total, page, per });
+  const total = q ? (await one(env, `SELECT COUNT(*) n FROM users u ${where}`, `%${q}%`)).n : (await one(env, `SELECT COUNT(*) n FROM users u ${where}`)).n;
+  return json({ users: rows.map(({ birth_date, ...r }) => ({ ...r, age: ageOf(birth_date), birth_date, payouts_ready: !!r.payouts_ready, is_admin: !!r.is_admin, birth_verified: !!r.birth_verified })), total, page, per });
 }
+
+const ageOf = (d) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+  if (!m) return null;
+  const n = new Date(); let a = n.getUTCFullYear() - +m[1];
+  if (n.getUTCMonth() + 1 < +m[2] || (n.getUTCMonth() + 1 === +m[2] && n.getUTCDate() < +m[3])) a--;
+  return a;
+};
 
 // GET /api/admin/users.csv : export des membres (Excel, Google Sheets).
 export async function usersCsv(request, env) {
   await requireAdmin(request, env);
-  const rows = await all(env, `SELECT u.name, u.email, u.city, u.postal_code, u.phone, u.lang, u.created_at, u.last_seen_at, u.id_status, u.signup_source, u.signup_ref, u.signup_landing, u.signup_campaign,
+  const rows = await all(env, `SELECT u.name, u.email, u.city, u.postal_code, u.phone, u.lang, u.created_at, u.last_seen_at, u.birth_date, u.birth_verified, u.id_status, u.signup_source, u.signup_ref, u.signup_landing, u.signup_campaign,
     (SELECT COUNT(*) FROM items i WHERE i.owner_id = u.id) items, (SELECT COUNT(*) FROM bookings b WHERE b.renter_id = u.id) rentals FROM users u ORDER BY u.created_at DESC`);
-  const head = ["nom", "email", "ville", "code_postal", "telephone", "langue", "inscription", "derniere_visite", "identite", "source", "site_precedent", "premiere_page", "campagne", "annonces", "locations"];
+  const head = ["nom", "email", "ville", "code_postal", "telephone", "langue", "inscription", "derniere_visite", "date_naissance", "age_verifie", "identite", "source", "site_precedent", "premiere_page", "campagne", "annonces", "locations"];
   const cell = (v) => { const s = String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const csv = "\ufeff" + [head.join(";"), ...rows.map((r) => Object.values(r).map(cell).join(";"))].join("\r\n");
   return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="yuniid-membres-${today()}.csv"`, "cache-control": "no-store" } });

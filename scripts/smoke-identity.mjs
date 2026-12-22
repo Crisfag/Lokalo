@@ -1,6 +1,7 @@
 // Test de la vérification d'identité, contre un serveur local lancé avec --var ID_VERIFY:1
 // (voir README) : node scripts/smoke-identity.mjs [http://127.0.0.1:8788]
 import { createHmac } from "node:crypto";
+import { execSync } from "node:child_process";
 const BASE = process.argv[2] || "http://127.0.0.1:8788";
 const MOCK = process.env.STRIPE_MOCK || "http://127.0.0.1:12111";
 const WHSEC = process.env.STRIPE_WEBHOOK_SECRET || "whsec_local";
@@ -29,9 +30,14 @@ const add = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.get
 const stamp = Date.now().toString(36);
 
 const owner = client(), renter = client(), kid = client();
-await owner("/api/auth/signup", { method: "POST", json: { email: `own.${stamp}@exemple.be`, password: "motdepasse1", name: "Olivia Owner", city: "Liège", postal_code: "4000" } });
-await renter("/api/auth/signup", { method: "POST", json: { email: `ren.${stamp}@exemple.be`, password: "motdepasse1", name: "Rémi Renter", city: "Liège", postal_code: "4000" } });
-const it = (await owner("/api/items", { method: "POST", json: { title: "Échelle télescopique", category: "diy", price_day: 5, deposit: 0, city: "Liège", postal_code: "4000" } })).data;
+await owner("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `own.${stamp}@exemple.be`, password: "motdepasse1", name: "Olivia Owner", city: "Liège", postal_code: "4000" } });
+await renter("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `ren.${stamp}@exemple.be`, password: "motdepasse1", name: "Rémi Renter", city: "Liège", postal_code: "4000" } });
+const ITEM = { title: "Échelle télescopique", category: "diy", price_day: 5, deposit: 0, city: "Liège", postal_code: "4000" };
+check((await owner("/api/items", { method: "POST", json: ITEM })).data.error === "id_required", "publier une annonce : vérification exigée");
+// Raccourci de test : la propriétaire est marquée vérifiée directement dans la base locale (le parcours complet est testé plus bas avec le locataire).
+execSync(`npx wrangler d1 execute DB --local --command "UPDATE users SET id_status='verified' WHERE email='own.${stamp}@exemple.be'"`, { stdio: "pipe" });
+const it = (await owner("/api/items", { method: "POST", json: ITEM })).data;
+check(!!it.id, "annonce publiée une fois vérifiée");
 const start = add(tz(), 3), end = add(tz(), 4);
 
 const me0 = (await renter("/api/me")).data;
@@ -86,7 +92,7 @@ check(bk.other.verified_name === "Rémi Renard", "propriétaire : nom vérifié 
 check((await renter(`/api/bookings/${bid}`)).data.other.verified_name === null, "le locataire ne voit pas de nom vérifié");
 
 // Moins de 18 ans : refusé.
-await kid("/api/auth/signup", { method: "POST", json: { email: `kid.${stamp}@exemple.be`, password: "motdepasse1", name: "Kim Kid", city: "Liège", postal_code: "4000" } });
+await kid("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `kid.${stamp}@exemple.be`, password: "motdepasse1", name: "Kim Kid", city: "Liège", postal_code: "4000" } });
 await kid("/api/me/identity/pay", { method: "POST" });
 const cs2 = (await calls("/v1/checkout/sessions")).at(-1);
 await hook("checkout.session.completed", { ...cs2.res, payment_status: "paid", status: "complete", amount_total: 199 });

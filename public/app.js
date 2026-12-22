@@ -72,9 +72,22 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     const e = new Error(data.error || "generic"); e.status = res.status;
     if (res.status === 401 && opts.auth !== false) goTo("#/connexion?next=" + encodeURIComponent(here()));
+    // Compte pas encore certifié (majorité, identité) : on y envoie, puis retour à la page en cours.
+    if (res.status === 403 && CERT_ERRORS.includes(e.message) && init.method !== "GET" && !here().startsWith("/verification")) {
+      refreshMe().then(() => goTo("#/verification?next=" + encodeURIComponent(here())));
+    }
     throw e;
   }
   return data;
+}
+const CERT_ERRORS = ["birth_needed", "id_required"];
+// Ce qu'il manque encore pour publier ou louer.
+const needsCert = () => !!S.me && !!S.identity && (S.identity.birth_needed || (S.identity.required && !S.identity.verified));
+// Date de naissance : champ jour/mois/année du téléphone, au plus tard il y a 18 ans.
+function birthField() {
+  const d = new Date(); d.setFullYear(d.getFullYear() - 18);
+  return field(t("auth.birth"), `<input name="birth_date" type="date" required min="1900-01-01" max="${d.toISOString().slice(0, 10)}" autocomplete="bday">`, t("auth.birth.help"))
+    + `<label class="check-line"><input type="checkbox" name="adult"><span>${t("auth.adult")}</span></label>`;
 }
 const errText = (e) => { const k = "err." + (e && e.message); return I18N.fr[k] ? t(k) : t("err.generic"); };
 
@@ -381,7 +394,7 @@ async function pageHome() {
 }
 
 function faq(n = 99) {
-  const qs = ["pay", "fees", ...(S.identity && S.identity.required ? ["id"] : []), "reviews", "wallet", "check", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
+  const qs = ["pay", "fees", "age", ...(S.identity && S.identity.required ? ["id"] : []), "reviews", "wallet", "check", "deposit", "damage", "lastminute", "promo", "cancel", "contact"].slice(0, n);
   return `<div class="faq">${qs.map((k) => `<details><summary>${t("faq." + k + ".q")}${icon("down")}</summary><p>${t("faq." + k + ".a")}</p></details>`).join("")}</div>`;
 }
 
@@ -688,7 +701,7 @@ async function pageCart(q) {
     try {
       const r = await api("/api/bookings/batch", { method: "POST", json: { lines } });
       const ok = r.results.filter((x) => x.id);
-      if (!ok.length && r.results.some((x) => x.error === "id_required")) { await refreshMe(); goTo("#/verification?next=" + encodeURIComponent("/panier")); return; }
+      if (!ok.length && r.results.some((x) => CERT_ERRORS.includes(x.error))) { await refreshMe(); goTo("#/verification?next=" + encodeURIComponent("/panier")); return; }
       const titles = Object.fromEntries(S.cart.map((l) => [l.item_id, l.title]));
       const due = ok.filter((x) => x.payment_status === "due");
       const sent = new Set(ok.map((x) => x.item_id));
@@ -714,7 +727,7 @@ function idNote() {
   if (!S.identity || !S.identity.required || S.identity.verified) return "";
   return `<p class="id-note">${icon("shield")}<span>${t("id.item_note", { f: money(S.identity.fee) })} <a href="#/verification">${t("id.more")}</a></span></p>`;
 }
-const ID_ERRORS = ["selfie_face_mismatch", "document_expired", "document_type_not_supported", "consent_declined", "abandoned", "canceled", "underage"];
+const ID_ERRORS = ["no_birth", "selfie_face_mismatch", "document_expired", "document_type_not_supported", "consent_declined", "abandoned", "canceled", "underage"];
 
 async function pageVerify(q) {
   const back = q.get("next") && q.get("next").startsWith("/") ? q.get("next") : "";
@@ -731,6 +744,25 @@ async function pageVerify(q) {
   }
   const id = d.identity;
   S.identity = { ...(S.identity || {}), ...id };
+  if (id.birth_needed) {
+    setMeta(t("age.title"));
+    app.innerHTML = `<div class="wrap page narrow-page id-page">
+      <h1>${t("age.title")}</h1><p class="lead">${t("age.lead")}</p>
+      <form id="agef" class="age-form" novalidate>${birthField()}<p class="err" id="ageerr" role="alert"></p>
+        <button class="btn btn-ink wide">${t("age.save")}</button></form>
+      <p class="small muted id-privacy">${icon("lock")}<span>${t("age.privacy")}</span></p></div>`;
+    $("#agef").onsubmit = async (e) => {
+      e.preventDefault();
+      const b = e.target.querySelector("button"); b.disabled = true;
+      try {
+        await api("/api/me/birth", { method: "PUT", json: formData(e.target) });
+        await refreshMe();
+        if (!needsCert() && next) { sessionStorage.removeItem("yu-id-next"); toast(t("age.done")); goTo("#" + next, true); return; }
+        await pageVerify(q);
+      } catch (err) { $("#ageerr").textContent = errText(err); b.disabled = false; }
+    };
+    return;
+  }
   const fee = money(id.fee);
   const step = (n, done, title, desc) => `<li class="${done ? "done" : ""}"><span class="id-n">${done ? icon("check") : n}</span><div><b>${title}</b><p class="small muted">${desc}</p></div></li>`;
   let state = "";
@@ -763,7 +795,7 @@ async function pageVerify(q) {
       ${step(4, false, t("id.s4.t"), t("id.s4.d"))}
     </ol>
     <p class="small muted id-privacy">${icon("lock")}<span>${t("id.privacy")}</span></p>
-    ${!id.required ? `<div class="id-state">${icon("shield")}<p>${t("id.off")}</p></div>` : canGo ? `<button class="btn btn-ink wide" id="idgo">${id.fee_paid ? t(id.status === "requires_input" ? "id.retry" : "id.start") : t("id.pay", { f: fee })}</button>` : ""}
+    ${!id.required ? `<div class="id-state">${icon("shield")}<p>${t("id.off")}</p></div>${next ? `<a class="btn btn-ink wide" href="#${esc(next)}">${t("id.ok.continue")}</a>` : ""}` : canGo ? `<button class="btn btn-ink wide" id="idgo">${id.fee_paid ? t(id.status === "requires_input" ? "id.retry" : "id.start") : t("id.pay", { f: fee })}</button>` : ""}
     ${!id.fee_paid && canGo ? `<p class="small muted center">${t("id.pay.note")}</p>` : ""}
   </div>`;
   const go = $("#idgo");
@@ -808,7 +840,7 @@ function pageAuth(mode, q) {
     ${signup ? field(t("auth.name"), `<input name="name" required autocomplete="name">`) : ""}
     ${field(t("auth.email"), `<input name="email" type="email" required autocomplete="email">`)}
     ${field(t("auth.password"), `<div class="pw"><input name="password" type="password" required minlength="${signup ? 8 : 1}" autocomplete="${signup ? "new-password" : "current-password"}"><button type="button" class="pw-eye" aria-label="${t("auth.show")}">${icon("eye")}</button></div>`, signup ? t("auth.password.help") : "")}
-    ${signup ? cityField("", "", false) : `<a class="small forgot" href="#/mot-de-passe-oublie">${t("auth.forgot")}</a>`}
+    ${signup ? cityField("", "", false) + birthField() : `<a class="small forgot" href="#/mot-de-passe-oublie">${t("auth.forgot")}</a>`}
     <p class="err" id="aerr" role="alert"></p>
     <button class="btn btn-ink wide">${t(signup ? "auth.signup" : "auth.login")}</button>
     <p class="small center switch">${t(signup ? "auth.to_login" : "auth.to_signup")}</p>
@@ -1138,6 +1170,7 @@ const addMonths = (d, n) => { const x = new Date(d + "T12:00:00Z"); const day = 
 async function pageEdit(id, q = new URLSearchParams()) {
   if (!S.me) { goTo("#/connexion?next=/espace/objet/" + id); return; }
   const isNew = id === "nouveau";
+  if (isNew && needsCert()) { goTo("#/verification?next=" + encodeURIComponent("/espace/objet/nouveau"), true); return; }
   let d = null;
   if (!isNew) { app.innerHTML = `<div class="wrap page">${loading()}</div>`; d = await api(`/api/items/${id}`); if (!d.mine) { goTo("#/objet/" + id); return; } }
   const it = d ? d.item : { title: "", description: "", category: "", city: S.me.city, postal_code: S.me.postal_code, price_day: 500, deposit: 0, min_days: 1, instant_book: false, last_minute: true, auto_promo: 0, discount_3d: 0, discount_7d: 0, status: "active", photos: [], deposit_hold: false };
@@ -1917,25 +1950,28 @@ async function pageAdmin(q) {
       }
     } else if (tab === "members") {
       const sort = ["recent", "name", "seen", "items"].includes(q.get("sort")) ? q.get("sort") : "recent";
-      const d = await api(`/api/admin/users?${new URLSearchParams({ q: q.get("q") || "", sort, page: q.get("page") || 1 })}`);
+      const only = ["birth_missing", "age_unverified"].includes(q.get("only")) ? q.get("only") : "";
+      const d = await api(`/api/admin/users?${new URLSearchParams({ q: q.get("q") || "", sort, only, page: q.get("page") || 1 })}`);
       const pages = Math.ceil(d.total / d.per);
       el.innerHTML = H(t("adm.tab.members"), `<a class="btn btn-ink btn-sm" href="/api/admin/users.csv" download>${icon("down")}${t("adm.csv")}</a>`) + `
         <form class="adm-search" id="admq"><input name="q" type="search" value="${esc(q.get("q") || "")}" placeholder="${t("adm.search")}" aria-label="${t("adm.search")}">
           <select name="sort" aria-label="${t("adm.sort")}">${["recent", "name", "seen", "items"].map((k) => `<option value="${k}" ${k === sort ? "selected" : ""}>${t("adm.sort." + k)}</option>`).join("")}</select>
+          <select name="only" aria-label="${t("adm.only")}">${["", "birth_missing", "age_unverified"].map((k) => `<option value="${k}" ${k === only ? "selected" : ""}>${t("adm.only." + (k || "all"))}</option>`).join("")}</select>
           <button class="btn btn-ghost btn-sm">${icon("search")}${t("adm.go")}</button></form>
         <p class="muted small">${t("adm.count", { n: nf(d.total) })}</p>
-        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>${t("adm.c.name")}</th><th>${t("adm.c.email")}</th><th>${t("adm.c.city")}</th><th>${t("adm.c.joined")}</th><th>${t("adm.c.source")}</th><th>${t("adm.c.seen")}</th><th>${t("adm.c.items")}</th><th>${t("adm.c.rentals")}</th><th>${t("adm.c.status")}</th></tr></thead>
+        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>${t("adm.c.name")}</th><th>${t("adm.c.email")}</th><th>${t("adm.c.city")}</th><th>${t("adm.c.age")}</th><th>${t("adm.c.joined")}</th><th>${t("adm.c.source")}</th><th>${t("adm.c.seen")}</th><th>${t("adm.c.items")}</th><th>${t("adm.c.rentals")}</th><th>${t("adm.c.status")}</th></tr></thead>
         <tbody>${d.users.map((u) => `<tr>
           <td><a href="#/membre/${u.id}"><b>${esc(u.name)}</b></a>${u.is_admin ? ` <span class="st st-accepted">admin</span>` : ""}</td>
           <td><a href="mailto:${esc(u.email)}">${esc(u.email)}</a>${u.phone ? `<small>${esc(u.phone)}</small>` : ""}</td>
           <td>${esc(u.city || "—")}${u.postal_code ? ` <small>${esc(u.postal_code)}</small>` : ""}</td>
+          <td>${u.age != null ? `${u.age} ${t("adm.years")}` : "—"}<small class="${u.birth_verified ? "age-ok" : u.age != null ? "" : "age-miss"}">${u.birth_verified ? t("adm.age.ok") : u.age != null ? t("adm.age.declared") : t("adm.age.missing")}</small></td>
           <td>${dt(u.created_at)}</td>
           <td>${esc(u.signup_source || "—")}${u.signup_ref ? `<small>${esc(u.signup_ref)}</small>` : ""}${u.signup_campaign ? `<small>${esc(u.signup_campaign)}</small>` : ""}${u.signup_landing ? `<small>${t("adm.landing")} ${esc(u.signup_landing)}</small>` : ""}</td>
           <td>${dt(u.last_seen_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
           <td class="num">${u.items}</td><td class="num">${u.rentals}${u.lendings ? `<small>${t("adm.lent", { n: u.lendings })}</small>` : ""}</td>
           <td>${u.id_status === "verified" ? `<span class="st st-accepted">${icon("shield")}${t("adm.verified")}</span>` : ""}${u.payouts_ready ? `<span class="st st-pay-paid">${icon("euro")}${t("adm.payouts")}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>
-        ${pages > 1 ? `<nav class="adm-pages">${Array.from({ length: pages }, (_, i) => `<a href="${link({ q: q.get("q") || "", sort, page: i + 1 })}" class="${i + 1 === d.page ? "on" : ""}">${i + 1}</a>`).join("")}</nav>` : ""}`;
-      $("#admq").onsubmit = (e) => { e.preventDefault(); const f = formData(e.target); goTo(link({ q: f.q, sort: f.sort })); };
+        ${pages > 1 ? `<nav class="adm-pages">${Array.from({ length: pages }, (_, i) => `<a href="${link({ q: q.get("q") || "", sort, only, page: i + 1 })}" class="${i + 1 === d.page ? "on" : ""}">${i + 1}</a>`).join("")}</nav>` : ""}`;
+      $("#admq").onsubmit = (e) => { e.preventDefault(); const f = formData(e.target); goTo(link({ q: f.q, sort: f.sort, only: f.only })); };
     } else {
       const d = await api("/api/admin/activity");
       el.innerHTML = H(t("adm.tab.activity")) + `

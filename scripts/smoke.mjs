@@ -34,9 +34,20 @@ const returnCheck = async (owner, renter, id, ok = true, remarks = "") => {
 const anne = client(), bert = client();
 const T = tz(), TM = add(T, 1);
 
-check((await anne("/api/auth/signup", { method: "POST", json: { email: `anne.${stamp}@exemple.be`, password: "motdepasse1", name: "Anne Dubois", city: "Namur", postal_code: "5000" } })).status === 201, "inscription Anne");
-check((await bert("/api/auth/signup", { method: "POST", json: { email: `bert.${stamp}@exemple.be`, password: "wachtwoord1", name: "Bert Peeters", city: "Gent", postal_code: "9000", lang: "nl" } })).status === 201, "inscription Bert");
-check((await bert("/api/auth/signup", { method: "POST", json: { email: `bert.${stamp}@exemple.be`, password: "wachtwoord1", name: "X" } })).data.error === "email_taken", "e-mail déjà pris refusé");
+check((await anne("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `anne.${stamp}@exemple.be`, password: "motdepasse1", name: "Anne Dubois", city: "Namur", postal_code: "5000" } })).status === 201, "inscription Anne");
+check((await bert("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `bert.${stamp}@exemple.be`, password: "wachtwoord1", name: "Bert Peeters", city: "Gent", postal_code: "9000", lang: "nl" } })).status === 201, "inscription Bert");
+check((await bert("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `bert.${stamp}@exemple.be`, password: "wachtwoord1", name: "X" } })).data.error === "email_taken", "e-mail déjà pris refusé");
+{ // Majorité : moins de 18 ans, case pas cochée, date impossible → refusés.
+  const ado = client(), tryS = (extra) => ado("/api/auth/signup", { method: "POST", json: { email: `ado.${stamp}@exemple.be`, password: "motdepasse1", name: "Ado", ...extra } });
+  const yr = new Date().getFullYear();
+  check((await tryS({ birth_date: `${yr - 17}-01-01`, adult: true })).data.error === "underage", "inscription refusée avant 18 ans");
+  check((await tryS({ birth_date: "1990-05-12" })).data.error === "adult_needed", "case « 18 ans ou plus » obligatoire");
+  check((await tryS({ birth_date: "1990-02-30", adult: true })).data.error === "bad_birth", "date de naissance impossible refusée");
+  check((await tryS({ adult: true })).data.error === "bad_birth", "date de naissance obligatoire");
+  const me = await anne("/api/me");
+  check(me.data.identity && me.data.identity.birth_needed === false, "majorité enregistrée à l'inscription");
+  check((await anne("/api/me/birth", { method: "PUT", json: { birth_date: `${yr - 10}-01-01`, adult: true } })).data.error === "underage", "déclaration de mineur refusée");
+}
 check((await anne("/api/me")).data.user.name === "Anne Dubois", "session active");
 await anne("/api/me", { method: "PUT", json: { name: "Anne Dubois", city: "Namur", postal_code: "5000", phone: "0470 12 34 56", bio: "Jardinière du dimanche.", lang: "fr" } });
 
@@ -94,7 +105,7 @@ check(cal.find((c) => c.day === TM).state === "booked", "calendrier : demain ré
 const b2 = await bert("/api/bookings", { method: "POST", json: { item_id: ids[2], start_day: add(T, 7), end_day: add(T, 8) } });
 check(b2.data.status === "accepted", "réservation immédiate confirmée");
 const carl = client();
-await carl("/api/auth/signup", { method: "POST", json: { email: `carl.${stamp}@exemple.be`, password: "password12", name: "Carl" } });
+await carl("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `carl.${stamp}@exemple.be`, password: "password12", name: "Carl" } });
 check((await carl("/api/bookings", { method: "POST", json: { item_id: ids[2], start_day: add(T, 8), end_day: add(T, 9) } })).data.error === "unavailable", "chevauchement refusé");
 check((await carl("/api/bookings", { method: "POST", json: { item_id: ids[2], start_day: add(T, 20), end_day: add(T, 20) } })).data.error === "min_days", "durée minimum respectée");
 
@@ -248,9 +259,9 @@ const po0 = (await anne("/api/me/payouts")).data;
 if (!po0.enabled) console.log("(paiement en ligne non configuré : tests Stripe sautés)");
 else {
   const dina = client(), eric = client();
-  await dina("/api/auth/signup", { method: "POST", json: { email: `dina.${stamp}@exemple.be`, password: "motdepasse1", name: "Dina Lambert", city: "Liège", postal_code: "4000" } });
+  await dina("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `dina.${stamp}@exemple.be`, password: "motdepasse1", name: "Dina Lambert", city: "Liège", postal_code: "4000" } });
   await dina("/api/me", { method: "PUT", json: { name: "Dina Lambert", city: "Liège", postal_code: "4000", phone: "0499 11 22 33", lang: "fr" } });
-  await eric("/api/auth/signup", { method: "POST", json: { email: `eric.${stamp}@exemple.be`, password: "motdepasse1", name: "Éric Martin", city: "Liège", postal_code: "4020" } });
+  await eric("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `eric.${stamp}@exemple.be`, password: "motdepasse1", name: "Éric Martin", city: "Liège", postal_code: "4020" } });
   const it = (await dina("/api/items", { method: "POST", json: { title: "Scie sauteuse Bosch", category: "diy", price_day: 10, deposit: 30, city: "Liège", postal_code: "4000", instant_book: true, last_minute: true } })).data.id;
   const it2 = (await dina("/api/items", { method: "POST", json: { title: "Ponceuse orbitale", category: "diy", price_day: 9, city: "Liège", postal_code: "4000" } })).data.id;
   check((await eric(`/api/items/${it}`)).data.pay_online === false, "sans compte de virement : paiement en main propre, sans frais");
@@ -279,7 +290,7 @@ else {
   check((await dina("/api/me/payouts")).data.ready === true, "virements actifs");
   // Pièce d'identité, seulement si la vérification la demande.
   const gil = client();
-  await gil("/api/auth/signup", { method: "POST", json: { email: `gil.${stamp}@exemple.be`, password: "motdepasse1", name: "Gil Docquier", city: "Namur", postal_code: "5000" } });
+  await gil("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `gil.${stamp}@exemple.be`, password: "motdepasse1", name: "Gil Docquier", city: "Namur", postal_code: "5000" } });
   const g1 = (await gil("/api/me/payouts", { method: "POST", json: { ...PO, first_name: "Gil", last_name: "Docquier", city: "Namur", postal_code: "5000" } })).data;
   check(!g1.ready && g1.needs.includes("document"), "pièce d'identité demandée si nécessaire");
   check((await gil("/api/me/payouts/document?side=front", { method: "POST", raw: Buffer.from("pas une image"), type: "text/plain" })).status === 415, "document : photo uniquement");
@@ -370,7 +381,7 @@ else {
 
   // Carte refusée, puis annulation.
   const fanny = client();
-  await fanny("/api/auth/signup", { method: "POST", json: { email: `fanny.refus.${stamp}@exemple.be`, password: "motdepasse1", name: "Fanny Colin", city: "Liège", postal_code: "4000" } });
+  await fanny("/api/auth/signup", { method: "POST", json: { birth_date: "1990-05-12", adult: true, email: `fanny.refus.${stamp}@exemple.be`, password: "motdepasse1", name: "Fanny Colin", city: "Liège", postal_code: "4000" } });
   const c2 = await fanny("/api/bookings", { method: "POST", json: { item_id: it3, start_day: TM, end_day: TM } });
   await fanny(`/api/bookings/${c2.data.id}/pay`, { method: "POST", json: {} });
   const fcs = (await mock("/_calls")).filter((c) => c.path === "/v1/checkout/sessions" && c.params["metadata[booking_id]"] === c2.data.id).pop();

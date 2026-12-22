@@ -7,6 +7,8 @@
 //    visage correspond, et garde ces données ; Yuniid ne les voit jamais.
 // 3. Yuniid reçoit le résultat, le nom vérifié (montré au propriétaire d'une location confirmée) et la date de
 //    naissance, utilisée seulement pour vérifier les 18 ans et jamais enregistrée.
+// Yuniid est réservé aux majeurs : date de naissance déclarée (18 ans ou plus) pour tous, puis, quand ID_VERIFY = "1",
+// vérification officielle obligatoire avant de publier une annonce, louer ou accepter une location.
 // Un essai raté (photo floue, visage différent…) peut être refait sans repayer, jusqu'à MAX_ATTEMPTS essais.
 // La vérification n'est exigée que si ID_VERIFY = "1" (à activer une fois Stripe Identity accepté).
 import { json, fail, nowIso } from "./util.js";
@@ -21,7 +23,7 @@ const locale = (u) => (["fr", "nl", "en"].includes(u.lang) ? u.lang : "fr");
 
 async function rowOf(env, id) {
   return env.DB.prepare(
-    "SELECT id, email, lang, id_status, id_session, id_fee_checkout, id_fee_paid_at, id_attempts, id_error, id_name, id_verified_at FROM users WHERE id = ?"
+    "SELECT id, email, lang, id_status, id_session, id_fee_checkout, id_fee_paid_at, id_attempts, id_error, id_name, id_verified_at, birth_date, birth_verified FROM users WHERE id = ?"
   ).bind(id).first();
 }
 
@@ -37,20 +39,52 @@ export function identityOf(env, r) {
     error: r.id_error || null,
     name: r.id_status === "verified" ? r.id_name : null,
     verified_at: r.id_verified_at || null,
+    birth_needed: !r.birth_date,
+    age_verified: !!r.birth_verified,
   };
 }
 
-// Pour la réservation : refuse si la vérification est exigée et pas faite.
+// Pour publier, louer ou accepter une location : majorité déclarée, puis identité vérifiée si elle est exigée.
 export function requireVerified(env, user) {
+  if (!user.birth_date) fail(403, "birth_needed");
   if (idRequired(env) && user.id_status !== "verified") fail(403, "id_required");
 }
 
-const age = (dob, now = new Date()) => {
+export const age = (dob, now = new Date()) => {
   if (!dob || !dob.year) return null;
   let a = now.getUTCFullYear() - dob.year;
   if (now.getUTCMonth() + 1 < dob.month || (now.getUTCMonth() + 1 === dob.month && now.getUTCDate() < dob.day)) a--;
   return a;
 };
+// "AAAA-MM-JJ" → { year, month, day } si la date existe vraiment.
+export function parseBirth(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
+  if (!m) return null;
+  const d = { year: +m[1], month: +m[2], day: +m[3] };
+  const dt = new Date(Date.UTC(d.year, d.month - 1, d.day));
+  if (dt.getUTCFullYear() !== d.year || dt.getUTCMonth() !== d.month - 1 || dt.getUTCDate() !== d.day) return null;
+  const a = age(d);
+  return a === null || a < 0 || a > 120 ? null : d;
+}
+const birthStr = (d) => `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
+// Contrôle commun à l'inscription et à la déclaration : date valable, 18 ans ou plus, case cochée.
+export function checkAdult(b) {
+  const d = parseBirth(b.birth_date);
+  if (!d) fail(400, "bad_birth");
+  if (age(d) < 18) fail(400, "underage");
+  if (b.adult !== true && b.adult !== "1" && b.adult !== "on") fail(400, "adult_needed");
+  return birthStr(d);
+}
+
+// PUT /api/me/birth : les membres inscrits avant l'obligation déclarent leur date de naissance.
+export async function setBirth(request, env) {
+  const user = await requireUser(request, env);
+  const r = await rowOf(env, user.id);
+  if (r.birth_verified) fail(400, "birth_locked");
+  const birth = checkAdult(await (async () => { try { return await request.json(); } catch { return {}; } })());
+  await env.DB.prepare("UPDATE users SET birth_date = ?, adult_certified_at = ? WHERE id = ?").bind(birth, nowIso(), user.id).run();
+  return json({ identity: identityOf(env, await rowOf(env, user.id)) });
+}
 
 // Met à jour l'état du membre à partir de la session Stripe Identity.
 async function applySession(env, userId, vs) {
@@ -64,9 +98,12 @@ async function applySession(env, userId, vs) {
     const full = vs.verified_outputs ? vs : await stripe(env, "GET", `/v1/identity/verification_sessions/${vs.id}`, { expand: ["verified_outputs"] });
     const out = full.verified_outputs || {};
     const a = age(out.dob);
-    if (a !== null && a < 18) return set({ id_status: "refused", id_error: "underage" });
+    // Pas de date lisible sur le document : on ne peut pas confirmer la majorité.
+    if (a === null) return set({ id_status: "requires_input", id_error: "no_birth" });
+    if (a < 18) return set({ id_status: "refused", id_error: "underage" });
     const name = [out.first_name, out.last_name].filter(Boolean).join(" ").slice(0, 120) || null;
-    return set({ id_status: "verified", id_name: name, id_verified_at: nowIso(), id_error: null });
+    // La date lue sur la pièce d'identité remplace celle qui avait été déclarée.
+    return set({ id_status: "verified", id_name: name, id_verified_at: nowIso(), id_error: null, ...(parseBirth(birthStr(out.dob)) ? { birth_date: birthStr(out.dob), birth_verified: 1 } : {}) });
   }
   if (vs.status === "processing") return set({ id_status: "processing", id_error: null });
   if (vs.status === "requires_input" || vs.status === "canceled") {

@@ -332,7 +332,7 @@ async function seed() {
   const C = {};
   for (const [k, u] of Object.entries(people)) {
     C[k] = client();
-    await C[k]("/api/auth/signup", { json: { email: u.email, password: PW, name: u.name, city: u.city, postal_code: u.postal_code, lang: u.lang } });
+    await C[k]("/api/auth/signup", { json: { birth_date: "1990-05-12", adult: true, email: u.email, password: PW, name: u.name, city: u.city, postal_code: u.postal_code, lang: u.lang } });
     await C[k]("/api/me", { method: "PUT", json: { name: u.name, city: u.city, postal_code: u.postal_code, phone: u.phone, bio: u.bio, lang: u.lang } });
     if (u.online) {
       const [first, ...last] = u.name.split(" ");
