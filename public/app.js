@@ -168,6 +168,7 @@ function header() {
         <div class="pop-wrap"><button class="me-btn" id="mebtn" aria-haspopup="true" aria-expanded="false" aria-label="${t("nav.account")}">${icon("menu")}${avatar(me.name, me.avatar, "av-s")}<b class="cnt" data-cnt="space" hidden></b></button>
           <div class="pop pop-menu" id="mepop" hidden>
             <div class="pop-head">${avatar(me.name, me.avatar)}<div><b>${esc(me.name)}</b><small>${esc(me.email)}</small></div></div>
+            ${canInstall() ? `<button type="button" id="instbtn" class="pop-install">${icon("down")}${t("inst.menu")}</button>` : ""}
             <a href="#/espace">${icon("home")}${t("dash.tab.overview")}</a>
             <a href="#/espace?tab=items">${icon("box")}${t("dash.tab.items")}</a>
             <a href="#/espace?tab=requests">${icon("inbox")}${t("dash.tab.requests")}<b class="cnt cnt-in" data-cnt="pending" hidden></b></a>
@@ -178,7 +179,6 @@ function header() {
             <a href="#/espace?tab=settings">${icon("settings")}${t("dash.tab.settings")}</a>
             ${S.identity && (S.identity.required || S.identity.verified) ? `<a href="#/verification">${icon("shield")}${t(S.identity.verified ? "id.menu.done" : "id.menu")}</a>` : ""}
             ${S.me && S.me.is_admin ? `<a href="#/admin">${icon("settings")}${t("adm.menu")}</a>` : ""}
-            ${canInstall() ? `<button type="button" id="instbtn">${icon("down")}${t("inst.menu")}</button>` : ""}
             <hr><a href="#/aide">${icon("help")}${t("nav.help")}</a>
             <button type="button" id="logout">${icon("logout")}${t("nav.logout")}</button>
           </div></div>`
@@ -1891,11 +1891,16 @@ function trackView(path) {
 const UA = navigator.userAgent;
 const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
 const MAC_SAFARI = !IOS && /Macintosh/.test(UA) && /Safari\//.test(UA) && !/Chrome|Chromium|Edg\/|Firefox|OPR\//.test(UA);
-const MOBILE = IOS || /Android|Mobile/.test(UA);
+const ANDROID = /Android/.test(UA);
+// Navigateur intégré à une appli (Messenger, Facebook, Instagram…) : il faut d'abord ouvrir la page dans le vrai navigateur.
+const IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|Snapchat|musical_ly|TikTok|Line\/|; wv\)/i.test(UA);
+const SAMSUNG = /SamsungBrowser/.test(UA);
+const MOBILE = IOS || ANDROID || /Mobile/.test(UA);
 let installEvt = null;
 const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // Possible : bouton du navigateur (Chrome, Edge, Android), ou geste à expliquer (iPhone, iPad, Safari sur Mac).
-const canInstall = () => PATHS && !installed() && (!!installEvt || IOS || MAC_SAFARI);
+// Sur téléphone, toujours possible (au pire en expliquant les gestes) ; sur ordinateur, seulement si le navigateur sait le faire.
+const canInstall = () => PATHS && !installed() && (!!installEvt || MOBILE || MAC_SAFARI);
 if (PATHS) {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (S.me) header(); maybeInstall(); });
@@ -1910,7 +1915,8 @@ function maybeInstall() {
 function openInstall(asked) {
   $(".inst")?.remove();
   store.set("yu_install", "seen");
-  const how = installEvt ? "button" : IOS ? "ios" : "mac";
+  const how = IN_APP ? "inapp" : installEvt ? "button" : IOS ? "ios" : ANDROID || MOBILE ? "android" : "mac";
+  const steps = (keys, vars = {}) => `<ol class="inst-steps">${keys.map((k, i) => `<li><span class="inst-n">${i + 1}</span><span>${t(k, vars)}</span></li>`).join("")}</ol>`;
   const el = document.createElement("div");
   el.className = "inst";
   el.innerHTML = `<div class="inst-scrim"></div>
@@ -1919,8 +1925,10 @@ function openInstall(asked) {
       <div class="inst-head"><img src="/icon-192.png" alt="" width="64" height="64"><div><h2 id="inst-t">${t("inst.title")}</h2><p class="muted">${t(MOBILE ? "inst.lead.m" : "inst.lead.d")}</p></div></div>
       <ul class="inst-pros"><li>${icon("check")}${t("inst.p1")}</li><li>${icon("check")}${t("inst.p2")}</li><li>${icon("check")}${t("inst.p3")}</li></ul>
       ${how === "button" ? `<button type="button" class="btn btn-ink wide" id="inst-go">${icon("down")}${t("inst.go")}</button>`
-        : how === "ios" ? `<ol class="inst-steps"><li><span class="inst-n">1</span><span>${t("inst.ios1", { i: `<b class="inst-ic">${icon("share")}</b>` })}</span></li><li><span class="inst-n">2</span><span>${t("inst.ios2")}</span></li><li><span class="inst-n">3</span><span>${t("inst.ios3")}</span></li></ol>`
-        : `<ol class="inst-steps"><li><span class="inst-n">1</span><span>${t("inst.mac1")}</span></li><li><span class="inst-n">2</span><span>${t("inst.mac2")}</span></li></ol>`}
+        : how === "inapp" ? steps(["inst.app1", IOS ? "inst.app2.ios" : "inst.app2.and", "inst.app3"], { d: `<b class="inst-ic inst-dots">⋯</b>` })
+        : how === "ios" ? steps(["inst.ios1", "inst.ios2", "inst.ios3"], { i: `<b class="inst-ic">${icon("share")}</b>` })
+        : how === "android" ? steps([SAMSUNG ? "inst.sam1" : "inst.and1", SAMSUNG ? "inst.sam2" : "inst.and2", "inst.and3"], { d: `<b class="inst-ic inst-dots">${SAMSUNG ? "≡" : "⋮"}</b>` })
+        : steps(["inst.mac1", "inst.mac2"])}
       <button type="button" class="btn btn-ghost wide" id="inst-later">${t(how === "button" ? "inst.later" : "inst.ok")}</button>
     </section>`;
   document.body.append(el);

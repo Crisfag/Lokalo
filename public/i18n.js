@@ -1008,6 +1008,15 @@ const T = {
 "inst.ios3": ["Touche « Ajouter » : l'icône Yuniid apparaît sur ton écran d'accueil.", "Tik op ‘Voeg toe’: het Yuniid-icoon verschijnt op je beginscherm.", "Tap ‘Add’: the Yuniid icon appears on your home screen."],
 "inst.mac1": ["Dans la barre de menus de Safari, ouvre « Fichier ».", "Open ‘Archief’ in de menubalk van Safari.", "In Safari's menu bar, open ‘File’."],
 "inst.mac2": ["Choisis « Ajouter au Dock » : Yuniid s'ouvre ensuite depuis ton Dock.", "Kies ‘Voeg toe aan Dock’: daarna open je Yuniid vanuit je Dock.", "Choose ‘Add to Dock’: you can then open Yuniid from your Dock."],
+"inst.app1": ["Tu es dans le navigateur d'une autre appli (Messenger, Facebook, Instagram…).", "Je zit in de browser van een andere app (Messenger, Facebook, Instagram…).", "You're in another app's browser (Messenger, Facebook, Instagram…)."],
+"inst.app2.and": ["Touche le menu {d} en haut à droite, puis « Ouvrir dans Chrome » (ou « Ouvrir dans le navigateur »).", "Tik op het menu {d} rechtsboven en kies ‘Openen in Chrome’ (of ‘Openen in browser’).", "Tap the menu {d} at the top right, then ‘Open in Chrome’ (or ‘Open in browser’)."],
+"inst.app2.ios": ["Touche le menu {d} en haut ou en bas, puis « Ouvrir dans Safari » (ou « Ouvrir dans le navigateur »).", "Tik op het menu {d} boven- of onderaan en kies ‘Open in Safari’ (of ‘Openen in browser’).", "Tap the menu {d} at the top or bottom, then ‘Open in Safari’ (or ‘Open in browser’)."],
+"inst.app3": ["Dans le navigateur, ouvre ton menu Compte puis « Installer l'appli ».", "Open in de browser je Account-menu en kies ‘App installeren’.", "In the browser, open your Account menu and choose ‘Install the app’."],
+"inst.and1": ["Touche le menu {d} de Chrome, en haut à droite.", "Tik op het menu {d} van Chrome, rechtsboven.", "Tap Chrome's menu {d} at the top right."],
+"inst.and2": ["Choisis « Installer l'application » ou « Ajouter à l'écran d'accueil ».", "Kies ‘App installeren’ of ‘Toevoegen aan startscherm’.", "Choose ‘Install app’ or ‘Add to Home screen’."],
+"inst.and3": ["Confirme : l'icône Yuniid apparaît sur ton écran d'accueil.", "Bevestig: het Yuniid-icoon verschijnt op je startscherm.", "Confirm: the Yuniid icon appears on your home screen."],
+"inst.sam1": ["Touche le menu {d} de Samsung Internet, en bas à droite.", "Tik op het menu {d} van Samsung Internet, rechtsonder.", "Tap Samsung Internet's menu {d} at the bottom right."],
+"inst.sam2": ["Choisis « Ajouter la page à », puis « Écran d'accueil ».", "Kies ‘Pagina toevoegen aan’ en dan ‘Startscherm’.", "Choose ‘Add page to’, then ‘Home screen’."],
 };
 const I18N = { fr: {}, nl: {}, en: {} };
 for (const [k, [fr, nl, en]] of Object.entries(T)) { I18N.fr[k] = fr; I18N.nl[k] = nl; I18N.en[k] = en; }

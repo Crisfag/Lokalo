@@ -1135,3 +1135,17 @@ h1 + .vbadge { margin-top: 2px; }
   .inst.in .inst-card { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .inst-card, .inst-scrim { transition: none; } }
+.inst-dots { font-size: 1.1rem; font-weight: 800; color: var(--ink); }
+.pop-menu .pop-install { background: var(--sun-soft); font-weight: 700; margin-bottom: 4px; }
+.pop-menu .pop-install:hover { background: var(--sun-2); }
+/* Très petits écrans (320–360 px) : rien ne dépasse sur le côté, en-tête resserré. */
+html, body { overflow-x: clip; }
+@media (max-width: 370px) {
+  .hdr-in { gap: 6px; }
+  .hdr-nav { gap: 0; }
+  .hdr-nav .icon-btn { width: 38px; height: 38px; }
+  .me-btn { padding-left: 6px; padding-right: 4px; gap: 4px; }
+  .logo svg, .logo img { max-width: 92px; height: auto; }
+}
+.inst-card { max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+.inst-card > * { min-width: 0; }
