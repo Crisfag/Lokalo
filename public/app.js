@@ -178,6 +178,7 @@ function header() {
             <a href="#/espace?tab=settings">${icon("settings")}${t("dash.tab.settings")}</a>
             ${S.identity && (S.identity.required || S.identity.verified) ? `<a href="#/verification">${icon("shield")}${t(S.identity.verified ? "id.menu.done" : "id.menu")}</a>` : ""}
             ${S.me && S.me.is_admin ? `<a href="#/admin">${icon("settings")}${t("adm.menu")}</a>` : ""}
+            ${canInstall() ? `<button type="button" id="instbtn">${icon("down")}${t("inst.menu")}</button>` : ""}
             <hr><a href="#/aide">${icon("help")}${t("nav.help")}</a>
             <button type="button" id="logout">${icon("logout")}${t("nav.logout")}</button>
           </div></div>`
@@ -188,6 +189,8 @@ function header() {
   if (hs) hs.onsubmit = (e) => { e.preventDefault(); goTo("#/explorer?q=" + encodeURIComponent(hs.q.value.trim())); };
   wirePop("mebtn", "mepop");
   wirePop("bell", "bellpop", openNotifs);
+  const ib = $("#instbtn");
+  if (ib) ib.onclick = () => openInstall(true);
   const lo = $("#logout");
   if (lo) lo.onclick = async () => { await api("/api/auth/logout", { method: "POST", json: {} }); S.me = null; S.favs.clear(); goTo("#/"); route(); };
 
@@ -1883,6 +1886,60 @@ function trackView(path) {
     body: JSON.stringify({ path, ref: o.ref, utm_source: o.utm_source, utm_medium: o.utm_medium, utm_campaign: o.utm_campaign, lang: S.lang }) }).catch(() => {});
 }
 
+// ---------- Installer l'appli (écran d'accueil, appli de bureau) ----------
+// Proposé une fois par appareil, à la première connexion ; ensuite dans le menu du compte.
+const UA = navigator.userAgent;
+const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const MAC_SAFARI = !IOS && /Macintosh/.test(UA) && /Safari\//.test(UA) && !/Chrome|Chromium|Edg\/|Firefox|OPR\//.test(UA);
+const MOBILE = IOS || /Android|Mobile/.test(UA);
+let installEvt = null;
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+// Possible : bouton du navigateur (Chrome, Edge, Android), ou geste à expliquer (iPhone, iPad, Safari sur Mac).
+const canInstall = () => PATHS && !installed() && (!!installEvt || IOS || MAC_SAFARI);
+if (PATHS) {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (S.me) header(); maybeInstall(); });
+  window.addEventListener("appinstalled", () => { installEvt = null; store.set("yu_install", "done"); $(".inst")?.remove(); header(); });
+}
+// Pas pendant un paiement, une vérification ou un état des lieux.
+const INSTALL_SKIP = /^\/(verification|panier|reservation|stripe|admin|connexion|inscription)/;
+function maybeInstall() {
+  if (!S.me || store.get("yu_install", null) || !canInstall() || INSTALL_SKIP.test(here()) || $(".inst")) return;
+  setTimeout(() => { if (S.me && !store.get("yu_install", null) && canInstall() && !INSTALL_SKIP.test(here())) openInstall(false); }, 2500);
+}
+function openInstall(asked) {
+  $(".inst")?.remove();
+  store.set("yu_install", "seen");
+  const how = installEvt ? "button" : IOS ? "ios" : "mac";
+  const el = document.createElement("div");
+  el.className = "inst";
+  el.innerHTML = `<div class="inst-scrim"></div>
+    <section class="inst-card" role="dialog" aria-modal="true" aria-labelledby="inst-t">
+      <button type="button" class="icon-btn inst-x" aria-label="${t("common.close")}">${icon("close")}</button>
+      <div class="inst-head"><img src="/icon-192.png" alt="" width="64" height="64"><div><h2 id="inst-t">${t("inst.title")}</h2><p class="muted">${t(MOBILE ? "inst.lead.m" : "inst.lead.d")}</p></div></div>
+      <ul class="inst-pros"><li>${icon("check")}${t("inst.p1")}</li><li>${icon("check")}${t("inst.p2")}</li><li>${icon("check")}${t("inst.p3")}</li></ul>
+      ${how === "button" ? `<button type="button" class="btn btn-ink wide" id="inst-go">${icon("down")}${t("inst.go")}</button>`
+        : how === "ios" ? `<ol class="inst-steps"><li><span class="inst-n">1</span><span>${t("inst.ios1", { i: `<b class="inst-ic">${icon("share")}</b>` })}</span></li><li><span class="inst-n">2</span><span>${t("inst.ios2")}</span></li><li><span class="inst-n">3</span><span>${t("inst.ios3")}</span></li></ol>`
+        : `<ol class="inst-steps"><li><span class="inst-n">1</span><span>${t("inst.mac1")}</span></li><li><span class="inst-n">2</span><span>${t("inst.mac2")}</span></li></ol>`}
+      <button type="button" class="btn btn-ghost wide" id="inst-later">${t(how === "button" ? "inst.later" : "inst.ok")}</button>
+    </section>`;
+  document.body.append(el);
+  requestAnimationFrame(() => el.classList.add("in"));
+  const close = () => { el.classList.remove("in"); setTimeout(() => el.remove(), 250); document.removeEventListener("keydown", esc_); };
+  const esc_ = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", esc_);
+  $(".inst-scrim", el).onclick = close; $(".inst-x", el).onclick = close; $("#inst-later", el).onclick = close;
+  const go = $("#inst-go", el);
+  if (go) go.onclick = async () => {
+    const ev = installEvt; if (!ev) return close();
+    ev.prompt();
+    const r = await ev.userChoice.catch(() => null);
+    if (r && r.outcome === "accepted") { installEvt = null; store.set("yu_install", "done"); }
+    close(); header();
+  };
+  (go || $("#inst-later", el)).focus();
+}
+
 // ---------- Admin ----------
 async function pageAdmin(q) {
   if (!S.me) { goTo("#/connexion?next=/admin"); return; }
@@ -2024,6 +2081,7 @@ async function route() {
   }
   routed = true;
   $("#app").focus({ preventScroll: true });
+  maybeInstall();
 }
 // Contenu préparé par le serveur (pour les moteurs de recherche), gardé en secours.
 const PRE = $("#app") && $("#app").querySelector(".seo-pre") ? $("#app").innerHTML : "";

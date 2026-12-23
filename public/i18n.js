@@ -993,6 +993,21 @@ const T = {
 "adm.only.all": ["Tous les membres", "Alle leden", "All members"],
 "adm.only.birth_missing": ["Âge pas encore confirmé", "Leeftijd nog niet bevestigd", "Age not confirmed yet"],
 "adm.only.age_unverified": ["Âge pas vérifié sur pièce d'identité", "Leeftijd niet gecontroleerd op identiteitsbewijs", "Age not checked on ID"],
+"inst.menu": ["Installer l'appli", "App installeren", "Install the app"],
+"inst.title": ["Installe Yuniid", "Installeer Yuniid", "Install Yuniid"],
+"inst.lead.m": ["Ajoute Yuniid à ton écran d'accueil : il s'ouvre comme une vraie appli.", "Zet Yuniid op je beginscherm: het opent als een echte app.", "Add Yuniid to your home screen: it opens like a real app."],
+"inst.lead.d": ["Installe Yuniid sur ton ordinateur : il s'ouvre dans sa propre fenêtre, comme une appli.", "Installeer Yuniid op je computer: het opent in een eigen venster, als een app.", "Install Yuniid on your computer: it opens in its own window, like an app."],
+"inst.p1": ["En un geste, sans chercher le site", "Met één tik, zonder de site te zoeken", "One tap away, no need to look for the site"],
+"inst.p2": ["En plein écran, sans barre de navigateur", "Op volledig scherm, zonder browserbalk", "Full screen, without the browser bar"],
+"inst.p3": ["Gratuit, léger, toujours à jour", "Gratis, licht en altijd up-to-date", "Free, light and always up to date"],
+"inst.go": ["Installer", "Installeren", "Install"],
+"inst.later": ["Plus tard", "Later", "Later"],
+"inst.ok": ["J'ai compris", "Begrepen", "Got it"],
+"inst.ios1": ["Touche le bouton Partager {i} en bas (ou en haut) de l'écran.", "Tik op de deelknop {i} onderaan (of bovenaan) het scherm.", "Tap the Share button {i} at the bottom (or top) of the screen."],
+"inst.ios2": ["Fais défiler et choisis « Sur l'écran d'accueil ».", "Scrol en kies ‘Zet op beginscherm’.", "Scroll down and choose ‘Add to Home Screen’."],
+"inst.ios3": ["Touche « Ajouter » : l'icône Yuniid apparaît sur ton écran d'accueil.", "Tik op ‘Voeg toe’: het Yuniid-icoon verschijnt op je beginscherm.", "Tap ‘Add’: the Yuniid icon appears on your home screen."],
+"inst.mac1": ["Dans la barre de menus de Safari, ouvre « Fichier ».", "Open ‘Archief’ in de menubalk van Safari.", "In Safari's menu bar, open ‘File’."],
+"inst.mac2": ["Choisis « Ajouter au Dock » : Yuniid s'ouvre ensuite depuis ton Dock.", "Kies ‘Voeg toe aan Dock’: daarna open je Yuniid vanuit je Dock.", "Choose ‘Add to Dock’: you can then open Yuniid from your Dock."],
 };
 const I18N = { fr: {}, nl: {}, en: {} };
 for (const [k, [fr, nl, en]] of Object.entries(T)) { I18N.fr[k] = fr; I18N.nl[k] = nl; I18N.en[k] = en; }
