@@ -687,7 +687,7 @@ async function pageCart(q) {
       <div class="tot"><dt>${t("item.total")}</dt><dd>${money(total)}</dd></div>
     </dl>
     ${deposits ? `<p class="small muted dep">${icon("lock")}${t("cart.deposits", { d: money(deposits) })}</p>` : ""}
-    ${S.me && idNeeded() ? `<div class="id-box">${icon("shield")}<div><b>${t("id.cart.t")}</b><p class="small">${t("id.cart.d", { f: money(S.identity.fee) })}</p></div></div>
+    ${S.me && idNeeded() ? `<div class="id-box">${icon("shield")}<div><b>${t("id.cart.t")}</b><p class="small">${S.identity.fee ? t("id.cart.d", { f: money(S.identity.fee) }) : t("id.cart.free")}</p></div></div>
     <a class="btn btn-ink wide" href="#/verification?next=${encodeURIComponent("/panier")}">${t("id.cart.go")}</a>`
     : `<button class="btn btn-ink wide" id="send" ${quotes.some((r) => r && r.available) ? "" : "disabled"}>${S.me ? t("cart.send") : t("item.login_to_book")}</button>`}
     <p class="small muted">${t("cart.how")}</p>
@@ -725,7 +725,7 @@ const idNeeded = () => !!(S.identity && S.identity.required && !S.identity.verif
 const vbadge = (on) => (on ? `<span class="vbadge" title="${t("id.badge.title")}">${icon("shield")}${t("id.badge")}</span>` : "");
 function idNote() {
   if (!S.identity || !S.identity.required || S.identity.verified) return "";
-  return `<p class="id-note">${icon("shield")}<span>${t("id.item_note", { f: money(S.identity.fee) })} <a href="#/verification">${t("id.more")}</a></span></p>`;
+  return `<p class="id-note">${icon("shield")}<span>${S.identity.fee ? t("id.item_note", { f: money(S.identity.fee) }) : t("id.item_note.free")} <a href="#/verification">${t("id.more")}</a></span></p>`;
 }
 const ID_ERRORS = ["no_birth", "selfie_face_mismatch", "document_expired", "document_type_not_supported", "consent_declined", "abandoned", "canceled", "underage"];
 
@@ -763,7 +763,7 @@ async function pageVerify(q) {
     };
     return;
   }
-  const fee = money(id.fee);
+  const free = !id.fee_paid && !id.fee, fee = money(id.fee);
   const step = (n, done, title, desc) => `<li class="${done ? "done" : ""}"><span class="id-n">${done ? icon("check") : n}</span><div><b>${title}</b><p class="small muted">${desc}</p></div></li>`;
   let state = "";
   if (id.status === "verified") {
@@ -785,18 +785,18 @@ async function pageVerify(q) {
     <p class="lead">${t("id.lead")}</p>
     ${state}
     <section class="id-fee">
-      <div class="id-fee-amt"><b>${fee}</b><span>${t(id.fee_paid ? "id.fee.paid" : "id.fee.once")}</span></div>
-      <p>${t("id.fee.d")}</p>
+      <div class="id-fee-amt"><b>${id.fee_paid ? (id.paid_amount ? money(id.paid_amount) : t("id.free.word")) : free ? t("id.free.word") : fee}</b><span>${t(id.fee_paid ? "id.fee.paid" : free ? "id.free.badge" : "id.fee.once")}</span></div>
+      <p>${free ? t("id.free.d", { n: id.free_left, f: money(id.base_fee) }) : t("id.fee.d")}</p>
     </section>
     <ol class="id-steps">
-      ${step(1, id.fee_paid, t("id.s1.t", { f: fee }), t("id.s1.d"))}
+      ${free ? step(1, false, t("id.free.s1.t"), t("id.free.s1.d")) : step(1, id.fee_paid, t("id.s1.t", { f: fee }), t("id.s1.d"))}
       ${step(2, false, t("id.s2.t"), t("id.s2.d"))}
       ${step(3, false, t("id.s3.t"), t("id.s3.d"))}
       ${step(4, false, t("id.s4.t"), t("id.s4.d"))}
     </ol>
     <p class="small muted id-privacy">${icon("lock")}<span>${t("id.privacy")}</span></p>
-    ${!id.required ? `<div class="id-state">${icon("shield")}<p>${t("id.off")}</p></div>${next ? `<a class="btn btn-ink wide" href="#${esc(next)}">${t("id.ok.continue")}</a>` : ""}` : canGo ? `<button class="btn btn-ink wide" id="idgo">${id.fee_paid ? t(id.status === "requires_input" ? "id.retry" : "id.start") : t("id.pay", { f: fee })}</button>` : ""}
-    ${!id.fee_paid && canGo ? `<p class="small muted center">${t("id.pay.note")}</p>` : ""}
+    ${!id.required ? `<div class="id-state">${icon("shield")}<p>${t("id.off")}</p></div>${next ? `<a class="btn btn-ink wide" href="#${esc(next)}">${t("id.ok.continue")}</a>` : ""}` : canGo ? `<button class="btn btn-ink wide" id="idgo">${id.fee_paid ? t(id.status === "requires_input" ? "id.retry" : "id.start") : free ? t("id.start") : t("id.pay", { f: fee })}</button>` : ""}
+    ${!id.fee_paid && !free && canGo ? `<p class="small muted center">${t("id.pay.note")}</p>` : ""}
   </div>`;
   const go = $("#idgo");
   if (go) go.onclick = async () => {

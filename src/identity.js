@@ -18,20 +18,31 @@ import { stripe, stripeOn } from "./stripe.js";
 export const MAX_ATTEMPTS = 3;
 export const idRequired = (env) => env.ID_VERIFY === "1" && stripeOn(env);
 export const idFee = (env) => Math.max(0, Math.min(1000, Number(env.ID_FEE ?? 199)));
+// Lancement : les ID_FREE_FIRST premières vérifications sont offertes (Stripe offre aussi ses 50 premières).
+const freeFirst = (env) => Math.max(0, Math.min(10000, Number(env.ID_FREE_FIRST ?? 0)));
+export async function feeNow(env) {
+  const base = idFee(env), free = freeFirst(env);
+  if (!free || !base) return { fee: base, free_left: 0, base };
+  const n = (await env.DB.prepare("SELECT COUNT(*) n FROM users WHERE id_fee_paid_at IS NOT NULL AND id_fee_amount = 0").first()).n;
+  return n < free ? { fee: 0, free_left: free - n, base } : { fee: base, free_left: 0, base };
+}
 const originOf = (env, request) => env.PUBLIC_ORIGIN || new URL(request.url).origin;
 const locale = (u) => (["fr", "nl", "en"].includes(u.lang) ? u.lang : "fr");
 
 async function rowOf(env, id) {
   return env.DB.prepare(
-    "SELECT id, email, lang, id_status, id_session, id_fee_checkout, id_fee_paid_at, id_attempts, id_error, id_name, id_verified_at, birth_date, birth_verified FROM users WHERE id = ?"
+    "SELECT id, email, lang, id_status, id_session, id_fee_checkout, id_fee_paid_at, id_fee_amount, id_attempts, id_error, id_name, id_verified_at, birth_date, birth_verified FROM users WHERE id = ?"
   ).bind(id).first();
 }
 
 // Ce que le site montre au membre lui-même.
-export function identityOf(env, r) {
+export function identityOf(env, r, now = { fee: idFee(env), free_left: 0, base: idFee(env) }) {
   return {
     required: idRequired(env),
-    fee: idFee(env),
+    fee: now.fee,
+    base_fee: now.base,
+    free_left: now.free_left,
+    paid_amount: r.id_fee_paid_at ? r.id_fee_amount ?? null : null,
     status: r.id_status || "none",
     verified: r.id_status === "verified",
     fee_paid: !!r.id_fee_paid_at,
@@ -83,7 +94,7 @@ export async function setBirth(request, env) {
   if (r.birth_verified) fail(400, "birth_locked");
   const birth = checkAdult(await (async () => { try { return await request.json(); } catch { return {}; } })());
   await env.DB.prepare("UPDATE users SET birth_date = ?, adult_certified_at = ? WHERE id = ?").bind(birth, nowIso(), user.id).run();
-  return json({ identity: identityOf(env, await rowOf(env, user.id)) });
+  return json({ identity: identityOf(env, await rowOf(env, user.id), await feeNow(env)) });
 }
 
 // Met à jour l'état du membre à partir de la session Stripe Identity.
@@ -131,7 +142,7 @@ export async function status(request, env) {
     } catch { /* Stripe injoignable : on garde l'état connu */ }
     r = await rowOf(env, user.id);
   }
-  return json({ identity: identityOf(env, r) });
+  return json({ identity: identityOf(env, r, await feeNow(env)) });
 }
 
 // POST /api/me/identity/pay : page de paiement des frais uniques.
@@ -141,7 +152,7 @@ export async function payFee(request, env) {
   const r = await rowOf(env, user.id);
   if (r.id_status === "verified") fail(400, "already_verified");
   if (r.id_fee_paid_at) return json({ paid: true });
-  const fee = idFee(env);
+  const fee = (await feeNow(env)).fee;
   if (!fee) {
     await env.DB.prepare("UPDATE users SET id_fee_paid_at = ?, id_fee_amount = 0, id_status = 'paid' WHERE id = ?").bind(nowIso(), user.id).run();
     return json({ paid: true });

@@ -21,10 +21,11 @@ FEE_PERCENT = "7"
 #   npx wrangler secret put STRIPE_WEBHOOK_SECRET
 # Sans STRIPE_SECRET_KEY, le site reste en paiement de la main à la main.
 # Vérification d'identité avant la première location (Stripe Identity : carte recto/verso + selfie).
-# ID_VERIFY = "1" l'exige ; à activer une fois Stripe Identity accepté sur le compte Stripe.
-# ID_FEE : frais uniques payés par le locataire, en centimes.
-ID_VERIFY = "0"
+# ID_VERIFY = "1" l'exige (Stripe Identity accepté le 23/12/2026) : pour publier, louer et accepter une location.
+# ID_FEE : frais uniques payés par le membre, en centimes. ID_FREE_FIRST : vérifications offertes aux premiers membres.
+ID_VERIFY = "1"
 ID_FEE = "199"
+ID_FREE_FIRST = "50"
 # Adresse publique du site (liens dans les e-mails).
 PUBLIC_ORIGIN = "https://yuniid.be"
 # E-mails (Resend) : EMAIL_FROM ici, la clé en secret :

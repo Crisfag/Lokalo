@@ -140,6 +140,7 @@ nom vérifié (montré à l'autre membre une fois la location confirmée), et la
 qui remplace celle déclarée (`birth_verified = 1`) ; moins de 18 ans → refusé. On ne peut pas non plus louer chez un
 propriétaire non vérifié (`owner_unverified`).
 
+- **Lancement** : les `ID_FREE_FIRST` (50) premières vérifications sont offertes ; ensuite 1,99 €.
 - **Frais uniques** payés par le membre, avant la vérification (`ID_FEE`, en centimes, 199 par défaut), sur la
   page de paiement Stripe. Un essai raté se refait sans repayer, jusqu'à 3 essais.
 - **Activation** : `ID_VERIFY = "1"` dans `wrangler.toml`, une fois Stripe Identity accepté sur le compte Stripe
@@ -149,7 +150,7 @@ propriétaire non vérifié (`owner_unverified`).
   (ils les remettent en ligne eux-mêmes une fois vérifiés).
 - **Webhook** : ajouter les événements `identity.verification_session.verified`, `.requires_input`, `.processing`
   et `.canceled` au point de réception Stripe du compte Yuniid (le retour sur le site relit aussi l'état chez Stripe).
-- Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1`
+- Code : `src/identity.js`, page `#/verification`. Test : lancer un second serveur local avec `--var ID_VERIFY:1 --var ID_FREE_FIRST:0`
   sur le port 8788, puis `node scripts/smoke-identity.mjs` (28 vérifications).
 
 ## Référencement (SEO)
@@ -224,7 +225,7 @@ node scripts/stripe-mock.mjs
 ```
 puis le serveur avec :
 ```
-npx wrangler dev --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
+npx wrangler dev --var ID_VERIFY:0 --var FEE_PERCENT:7 --var STRIPE_API_BASE:http://127.0.0.1:12111 --var STRIPE_SECRET_KEY:sk_test_local --var STRIPE_WEBHOOK_SECRET:whsec_local
 ```
 Le test complet passe alors à 194 vérifications (inscription aux virements dans Yuniid, IBAN, pièce d'identité, paiement
 Bancontact, webhook signé, virement au propriétaire, remboursement, caution bloquée).
