@@ -204,7 +204,9 @@ export function robots(url) {
   const body = `# Yuniid
 User-agent: *
 Allow: /
-Disallow: /api/
+# Les données publiques (/api/…) restent lisibles : Google en a besoin pour afficher les pages. Elles portent « noindex ».
+Disallow: /api/admin
+Disallow: /api/me
 Disallow: /espace
 Disallow: /admin
 Disallow: /reservation/

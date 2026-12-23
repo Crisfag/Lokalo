@@ -84,6 +84,8 @@ const SECURITY = {
   "referrer-policy": "strict-origin-when-cross-origin",
   "x-frame-options": "DENY",
 };
+// Réponses de l'API : lisibles par les robots (pour afficher les pages), jamais indexées.
+const API_HEADERS = { ...SECURITY, "x-robots-tag": "noindex" };
 
 function withHeaders(res, extra) {
   const r = new Response(res.body, res);
@@ -123,7 +125,7 @@ export default {
       const m = path.match(re);
       if (m && method === request.method) {
         try {
-          return withHeaders(await handler(request, env, ...m.slice(1)), SECURITY);
+          return withHeaders(await handler(request, env, ...m.slice(1)), API_HEADERS);
         } catch (e) {
           if (e instanceof HttpError) return json({ error: e.code }, e.status);
           console.error(e);

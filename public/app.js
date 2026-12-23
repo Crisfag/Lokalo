@@ -33,7 +33,8 @@ const store = {
 };
 const S = {
   me: null, pending: 0, unread: 0, notifs: 0, favs: new Set(),
-  lang: store.get("lk_lang", null) || ({ nl: "nl", en: "en" }[navigator.language.slice(0, 2)] || "fr"),
+  // Robots (Google…) : la langue de la page envoyée par le serveur ; visiteurs : celle de leur navigateur.
+  lang: store.get("lk_lang", null) || (/bot|crawl|spider|slurp|facebookexternalhit|whatsapp/i.test(navigator.userAgent) && ["fr", "nl", "en"].includes(document.documentElement.lang.slice(0, 2)) ? document.documentElement.lang.slice(0, 2) : ({ nl: "nl", en: "en" }[navigator.language.slice(0, 2)] || "fr")),
   view: store.get("lk_view", "large"),
   cart: store.get("lk_cart", []),
 };
@@ -2017,10 +2018,16 @@ async function route() {
   } catch (e) {
     if (e.status === 401) return;
     console.error(e);
+    // Données injoignables au premier affichage : on garde la page préparée par le serveur plutôt qu'une erreur.
+    if (PRE && !e.status && !routed) { app.innerHTML = PRE; return; }
     app.innerHTML = `<div class="wrap page">${empty(e.status === 404 ? t("common.notfound.t") : t("err.generic"), e.status === 404 ? t("common.notfound") : "", `<a class="btn btn-ink" href="#/">${t("common.home")}</a>`, "camping")}</div>`;
   }
+  routed = true;
   $("#app").focus({ preventScroll: true });
 }
+// Contenu préparé par le serveur (pour les moteurs de recherche), gardé en secours.
+const PRE = $("#app") && $("#app").querySelector(".seo-pre") ? $("#app").innerHTML : "";
+let routed = false;
 
 document.body.insertAdjacentHTML("beforeend", `<datalist id="lk-cities">${CITIES.map(([n, cp]) => `<option value="${esc(n)}">${cp}</option>`).join("")}</datalist>`);
 if (!PATHS) window.addEventListener("hashchange", route);
