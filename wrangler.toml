@@ -24,6 +24,8 @@ FEE_PERCENT = "7"
 # ID_VERIFY = "1" l'exige (Stripe Identity accepté le 23/12/2026) : pour publier, louer et accepter une location.
 # ID_FEE : frais uniques payés par le membre, en centimes. ID_FREE_FIRST : vérifications offertes aux premiers membres.
 ID_VERIFY = "1"
+# IndexNow : clé publique (servie à /<clé>.txt) pour prévenir Bing & co. dès qu'une annonce est publiée.
+INDEXNOW_KEY = "5a387fdd51faa8b3ca92e1944223e385"
 ID_FEE = "199"
 ID_FREE_FIRST = "50"
 # Adresse publique du site (liens dans les e-mails).

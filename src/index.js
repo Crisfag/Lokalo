@@ -112,6 +112,8 @@ export default {
     if (path === "/sw.js") { const r = withHeaders(await env.ASSETS.fetch(request), SECURITY); r.headers.set("cache-control", "no-cache"); return r; }
     if (path === "/site.webmanifest") { const r = withHeaders(await env.ASSETS.fetch(request), SECURITY); r.headers.set("content-type", "application/manifest+json"); return r; }
     if (path === "/sitemap.xml") return seo.sitemap(env, url);
+    if (path === "/llms.txt" || path === "/llms-full.txt") return seo.llms(env, url, path === "/llms-full.txt");
+    if (env.INDEXNOW_KEY && path === `/${env.INDEXNOW_KEY}.txt`) return new Response(env.INDEXNOW_KEY, { headers: { "content-type": "text/plain; charset=utf-8" } });
     if (path === "/index.html") return Response.redirect(url.origin + "/", 301);
     // Pages du site (pas un fichier) : servies avec leur titre, leurs métadonnées et un contenu pour les robots.
     if (!path.startsWith("/api/") && (request.method === "GET" || request.method === "HEAD") && !/\.[a-z0-9]{2,12}$/i.test(path)) {

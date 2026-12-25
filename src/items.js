@@ -4,6 +4,7 @@ import { ownerOnline, onlinePercent } from "./stripe.js";
 import { requireUser, currentUser } from "./auth.js";
 import { requireVerified } from "./identity.js";
 import { statsOf } from "./reviews.js";
+import { indexNow, CAT_SLUG } from "./seo.js";
 
 export const CATEGORIES = ["diy", "garden", "cleaning", "moving", "party", "sport", "photo", "camping", "kids", "other"];
 export const MAX_PHOTOS = 6;
@@ -248,6 +249,7 @@ export async function create(request, env) {
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(id, user.id, v.title, v.description, v.category, v.city, v.postal_code, v.price_day, v.deposit, v.min_days,
     v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, nowIso(), v.deposit_hold).run();
+  if (v.status === "active") indexNow(env, [`/objet/${id}`, "/", "/explorer", `/location/${CAT_SLUG[v.category] || "autre"}`]);
   return json({ id }, 201);
 }
 
@@ -261,6 +263,7 @@ export async function update(request, env, id) {
        instant_book=?, last_minute=?, auto_promo=?, discount_3d=?, discount_7d=?, status=?, deposit_hold=? WHERE id=?`
   ).bind(v.title, v.description, v.category, v.city, v.postal_code, v.price_day, v.deposit, v.min_days,
     v.instant_book, v.last_minute, v.auto_promo, v.discount_3d, v.discount_7d, v.status, v.deposit_hold, id).run();
+  if (v.status === "active") indexNow(env, [`/objet/${id}`]);
   return json({ ok: true });
 }
 
