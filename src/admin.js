@@ -3,6 +3,7 @@
 // du jour (adresse IP + navigateur + jour + secret), jamais stockée en clair, impossible à suivre d'un jour à l'autre.
 import { json, fail, body, nowIso, today, addDays, str, int } from "./util.js";
 import { currentUser, requireUser } from "./auth.js";
+import { feeNow } from "./identity.js";
 
 const BOTS = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|preview|lighthouse|headless|curl|wget|python|monitor/i;
 const SEARCH = { google: "Google", bing: "Bing", duckduckgo: "DuckDuckGo", yahoo: "Yahoo", ecosia: "Ecosia", qwant: "Qwant", yandex: "Yandex", brave: "Brave" };
@@ -146,4 +147,34 @@ export async function activity(request, env) {
       FROM bookings b JOIN items i ON i.id = b.item_id JOIN users o ON o.id = b.owner_id JOIN users r ON r.id = b.renter_id ORDER BY b.created_at DESC LIMIT 50`),
   ]);
   return json({ items, bookings });
+}
+
+// GET /api/admin/brief?since=ISO : le compte rendu de Jarvis (/jarvis) depuis la dernière visite.
+export async function brief(request, env) {
+  const me = await requireAdmin(request, env);
+  const url = new URL(request.url);
+  const now = new Date(), min = new Date(now - 90 * 864e5);
+  let since = new Date(url.searchParams.get("since") || "");
+  if (isNaN(since) || since > now) since = new Date(now - 864e5);
+  if (since < min) since = min;
+  const s = since.toISOString().slice(0, 19), sDay = s.slice(0, 10), t = today();
+  const [users, verified, items, newItems, bookings, pending, money, visits, sources, totals, waiting, todayV, fee] = await Promise.all([
+    one(env, `SELECT COUNT(*) n FROM users WHERE created_at >= ?`, s),
+    one(env, `SELECT COUNT(*) n FROM users WHERE id_verified_at >= ?`, s),
+    one(env, `SELECT COUNT(*) n FROM items WHERE created_at >= ?`, s),
+    all(env, `SELECT i.title, i.city FROM items i WHERE i.created_at >= ? ORDER BY i.created_at DESC LIMIT 5`, s),
+    one(env, `SELECT COUNT(*) n FROM bookings WHERE created_at >= ?`, s),
+    one(env, `SELECT COUNT(*) n FROM bookings WHERE status = 'pending'`),
+    one(env, `SELECT COUNT(*) n, COALESCE(SUM(total),0) volume, COALESCE(SUM(fee),0) fees FROM bookings WHERE created_at >= ? AND payment_status IN ('paid','transferred')`, s),
+    one(env, `SELECT COUNT(DISTINCT visitor || day) visitors, COUNT(*) views FROM visits WHERE day >= ?`, sDay),
+    all(env, `SELECT source, COUNT(DISTINCT visitor || day) n FROM visits WHERE day >= ? GROUP BY source ORDER BY n DESC LIMIT 3`, sDay),
+    one(env, `SELECT (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM users WHERE id_status = 'verified') verified,
+      (SELECT COUNT(*) FROM items WHERE status = 'active') active, (SELECT COUNT(*) FROM items WHERE status = 'paused') paused`),
+    one(env, `SELECT COUNT(*) n FROM items WHERE status = 'paused' AND owner_id IN (SELECT id FROM users WHERE id_status != 'verified')`),
+    one(env, `SELECT COUNT(DISTINCT visitor) visitors FROM visits WHERE day = ?`, t),
+    feeNow(env),
+  ]);
+  return json({ name: String(me.name || "").split(" ")[0], since: s, now: now.toISOString(),
+    users: users.n, verified: verified.n, items: items.n, new_items: newItems, bookings: bookings.n, pending: pending.n,
+    money, visits, sources, totals, waiting: waiting.n, today_visitors: todayV.visitors, free_left: fee.free_left || 0 });
 }

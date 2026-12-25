@@ -15,7 +15,7 @@ export const CAT_SLUG = { diy: "bricolage", garden: "jardin", cleaning: "nettoya
 const SLUG_CAT = Object.fromEntries(Object.entries(CAT_SLUG).map(([k, v]) => [v, k]));
 const LEGAL = ["mentions", "conditions", "confidentialite", "annulation", "donnees", "contact"];
 // Pages privées ou sans intérêt pour un moteur de recherche.
-const PRIVATE = ["admin", "espace", "reservation", "panier", "connexion", "inscription", "mot-de-passe-oublie", "nouveau-mot-de-passe", "verification", "membre"];
+const PRIVATE = ["admin", "espace", "reservation", "panier", "connexion", "inscription", "mot-de-passe-oublie", "nouveau-mot-de-passe", "verification", "membre", "jarvis"];
 
 const T = {
   site: { fr: "location de matériel entre voisins en Belgique", nl: "materiaal huren bij je buren in België", en: "rent gear from your neighbours in Belgium" },
@@ -292,6 +292,7 @@ Disallow: /api/admin
 Disallow: /api/me
 Disallow: /espace
 Disallow: /admin
+Disallow: /jarvis
 Disallow: /reservation/
 Disallow: /panier
 Disallow: /connexion

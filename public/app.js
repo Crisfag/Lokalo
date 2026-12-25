@@ -179,6 +179,7 @@ function header() {
             <a href="#/espace?tab=settings">${icon("settings")}${t("dash.tab.settings")}</a>
             ${S.identity && (S.identity.required || S.identity.verified) ? `<a href="#/verification">${icon("shield")}${t(S.identity.verified ? "id.menu.done" : "id.menu")}</a>` : ""}
             ${S.me && S.me.is_admin ? `<a href="#/admin">${icon("settings")}${t("adm.menu")}</a>` : ""}
+            ${S.me && S.me.is_admin ? `<a href="/jarvis" target="_self">${icon("bell")}Jarvis</a>` : ""}
             <hr><a href="#/aide">${icon("help")}${t("nav.help")}</a>
             <button type="button" id="logout">${icon("logout")}${t("nav.logout")}</button>
           </div></div>`

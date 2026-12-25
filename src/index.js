@@ -49,6 +49,7 @@ const routes = [
   ["GET", /^\/api\/admin\/users$/, admin.users],
   ["GET", /^\/api\/admin\/users\.csv$/, admin.usersCsv],
   ["GET", /^\/api\/admin\/activity$/, admin.activity],
+  ["GET", /^\/api\/admin\/brief$/, admin.brief],
   ["GET", /^\/api\/bookings\/([a-z0-9]+)\/checks\/(pickup|return)\/([a-z0-9]+\.(?:jpg|png|webp))$/, checks.photo],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit-card$/, deposit.saveCard],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit$/, deposit.decide],
@@ -109,6 +110,8 @@ export default {
     if (path === "/stripe/retour") return pay.backFromStripe(url);
     if (path === "/robots.txt") return seo.robots(url);
     // Le service worker est relu à chaque visite, pour que l'appli installée suive toujours le site.
+    // Jarvis : l'assistant de l'admin (page autonome, données réservées à l'admin).
+    if (path === "/jarvis") { const r = withHeaders(await env.ASSETS.fetch(new Request(new URL("/jarvis.html", url), request)), SECURITY); r.headers.set("x-robots-tag", "noindex"); r.headers.set("cache-control", "no-cache"); return r; }
     if (path === "/sw.js") { const r = withHeaders(await env.ASSETS.fetch(request), SECURITY); r.headers.set("cache-control", "no-cache"); return r; }
     if (path === "/site.webmanifest") { const r = withHeaders(await env.ASSETS.fetch(request), SECURITY); r.headers.set("content-type", "application/manifest+json"); return r; }
     if (path === "/sitemap.xml") return seo.sitemap(env, url);

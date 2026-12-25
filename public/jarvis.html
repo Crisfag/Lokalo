@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#030b1a">
+<title>Jarvis · Yuniid</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+:root { --c: #38b6ff; --c2: #7fd4ff; --dim: rgba(56,182,255,.45); --line: rgba(56,182,255,.22); --bg: #030b1a; --sun: #FFD21A; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: #d9f1ff; font-family: Figtree, system-ui, sans-serif; overflow: hidden; }
+body { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 48px 48px; background-position: center; }
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 30%, rgba(3,11,26,.92) 78%); }
+.hud { position: relative; z-index: 1; height: 100%; display: grid; grid-template-columns: minmax(220px, 300px) 1fr minmax(220px, 300px); grid-template-rows: auto 1fr auto; gap: 18px; padding: max(18px, env(safe-area-inset-top)) 22px max(18px, env(safe-area-inset-bottom)); }
+header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font: 600 13px/1 ui-monospace, Menlo, monospace; letter-spacing: .18em; color: var(--c2); text-transform: uppercase; }
+header b { font: 800 22px/1 "Baloo 2", Figtree; letter-spacing: .12em; color: #fff; }
+header b span { color: var(--sun); }
+#clock { font-size: 22px; letter-spacing: .08em; color: #fff; }
+.col { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+.panel { border: 1px solid var(--line); background: rgba(6,24,52,.55); border-radius: 10px; padding: 12px 14px; position: relative; backdrop-filter: blur(4px); }
+.panel::before { content: ""; position: absolute; left: -1px; top: 10px; bottom: 10px; width: 3px; background: var(--c); border-radius: 3px; box-shadow: 0 0 12px var(--c); }
+.panel h3 { margin: 0 0 6px; font: 600 11px/1 ui-monospace, Menlo, monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.big { font: 800 34px/1 "Baloo 2", Figtree; color: #fff; }
+.delta { font: 600 13px/1 ui-monospace, Menlo, monospace; color: var(--sun); margin-left: 8px; }
+.sub { font-size: 13px; color: #9cc9e6; margin-top: 4px; }
+.mods div { display: flex; justify-content: space-between; align-items: center; font-size: 14px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.mods div:last-child { border: 0; }
+.dot { font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; }
+.on { color: #4dffa6; } .off { color: #6d8aa3; }
+.center { position: relative; display: grid; place-items: center; min-height: 0; }
+canvas { width: min(100%, 64vh); aspect-ratio: 1; cursor: pointer; }
+#state { position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%); font: 600 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .3em; text-transform: uppercase; color: var(--c2); white-space: nowrap; }
+footer { grid-column: 1 / -1; min-height: 64px; display: grid; place-items: center; text-align: center; }
+#say { max-width: 980px; font-size: clamp(17px, 2.2vw, 24px); line-height: 1.4; color: #fff; text-shadow: 0 0 18px rgba(56,182,255,.6); }
+#say small { display: block; font-size: 13px; color: #7fa9c7; margin-top: 6px; text-shadow: none; }
+.gate { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(3,11,26,.86); backdrop-filter: blur(6px); text-align: center; padding: 24px; }
+.gate h1 { font: 800 44px/1 "Baloo 2", Figtree; margin: 0 0 10px; color: #fff; letter-spacing: .06em; }
+.gate p { color: #9cc9e6; max-width: 460px; margin: 0 auto 22px; line-height: 1.5; }
+.gate button, .gate a { display: inline-block; font: 700 17px Figtree; color: #021022; background: var(--c); border: 0; border-radius: 999px; padding: 14px 30px; cursor: pointer; text-decoration: none; box-shadow: 0 0 30px rgba(56,182,255,.55); }
+.hide { display: none !important; }
+.tips { margin-top: 18px; font-size: 13px; color: #7fa9c7; }
+@media (max-width: 860px) {
+  html, body { overflow: auto; }
+  .hud { height: auto; min-height: 100%; grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "h" "c" "f" "l" "r"; }
+  header { grid-area: h; } .center { grid-area: c; } footer { grid-area: f; min-height: 90px; } #left { grid-area: l; } #right { grid-area: r; }
+  header b { font-size: 18px; } #clock { font-size: 18px; }
+  canvas { width: min(84vw, 44vh); }
+  .col { overflow: visible; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mods { grid-column: 1 / -1; }
+  .big { font-size: 28px; }
+  #state { letter-spacing: .14em; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<div class="hud">
+  <header><b>J.A.R.V.I.S. <span>· yuniid</span></b><span id="mode"></span><span id="clock">--:--</span></header>
+  <section class="col" id="left"></section>
+  <section class="center"><canvas id="orb" width="900" height="900"></canvas><div id="state"></div></section>
+  <section class="col" id="right"></section>
+  <footer><div id="say"></div></footer>
+</div>
+<div class="gate" id="gate"><div>
+  <h1>J.A.R.V.I.S.</h1>
+  <p id="g-lead"></p>
+  <button id="go" type="button"></button>
+  <div class="tips" id="g-tips"></div>
+</div></div>
+<script>
+(() => {
+"use strict";
+// ---------- Textes (FR, NL, EN) ----------
+const L = {
+  fr: {
+    lead: "Ton assistant Yuniid. Active-le une fois : ensuite, tape deux fois dans les mains ou dis « Jarvis » pour ton compte rendu.",
+    go: "Activer Jarvis", tips: "Micro et son nécessaires · Espace ou un toucher sur la sphère marchent aussi.",
+    login: "Connecte-toi avec ton compte admin pour réveiller Jarvis.", loginBtn: "Se connecter", denied: "Accès réservé à l'admin de Yuniid.",
+    sleep: "En veille · clap clap ou « Jarvis »", sleepNoMic: "En veille · touche la sphère", listen: "Je t'écoute", think: "Analyse en cours", speak: "Compte rendu",
+    p: { members: "Membres", verified: "Identités vérifiées", items: "Annonces en ligne", pending: "Demandes en attente", visitors: "Visiteurs", money: "Encaissé", since: "depuis ta dernière visite", today: "aujourd'hui", free: "vérifs offertes restantes", mods: "Modules", site: "Plateforme Yuniid", mail: "E-mails", insta: "Instagram", x: "X", connected: "connecté", todo: "à connecter", sources: "Provenance" },
+    hello: (h, n) => `${h < 5 || h >= 18 ? "Bonsoir" : "Bonjour"}${n ? " " + n : ""}.`,
+    ago: (m) => m < 90 ? `Depuis ta dernière visite, il y a ${Math.max(1, Math.round(m))} minute${Math.round(m) > 1 ? "s" : ""}` : m < 1440 ? `Depuis ta dernière visite, il y a ${Math.round(m / 60)} heures` : m < 2880 ? "Depuis hier" : `Depuis ta dernière visite, il y a ${Math.round(m / 1440)} jours`,
+    members: (n, v) => n ? `, ${n} nouveau${n > 1 ? "x" : ""} membre${n > 1 ? "s" : ""}${v ? ` et ${v} identité${v > 1 ? "s" : ""} vérifiée${v > 1 ? "s" : ""}` : ""}.` : v ? `, ${v} identité${v > 1 ? "s" : ""} vérifiée${v > 1 ? "s" : ""}, pas de nouveau membre.` : ", pas de nouveau membre.",
+    total: (u, v) => `Yuniid compte ${u} membre${u > 1 ? "s" : ""}, ${v ? `dont ${v} vérifié${v > 1 ? "s" : ""}` : "aucun encore vérifié"}.`,
+    items: (n, list, a) => (n ? `Côté annonces : ${n} nouvelle${n > 1 ? "s" : ""}${list ? ", dont " + list : ""}. ` : "Pas de nouvelle annonce. ") + (a ? `${a} annonce${a > 1 ? "s sont" : " est"} en ligne.` : "Aucune annonce en ligne pour le moment."),
+    item: (t, c) => `« ${t} » à ${c}`,
+    book: (n, p) => (n ? `Côté locations : ${n} nouvelle${n > 1 ? "s" : ""} demande${n > 1 ? "s" : ""}. ` : "") + (p ? `${p} demande${p > 1 ? "s attendent" : " attend"} une réponse.` : n ? "Tout est traité." : "Pas de nouvelle demande de location."),
+    money: (v, f) => `${v} encaissés, dont ${f} de commission pour Yuniid.`,
+    traffic: (v, src, t) => v ? `Côté audience : ${v} visiteur${v > 1 ? "s" : ""}${src ? ", surtout depuis " + src : ""}. ${t ? `Aujourd'hui, déjà ${t}.` : ""}` : "Pas encore de visiteur mesuré sur la période.",
+    and: " et ",
+    waiting: (n) => `Point d'attention : ${n} annonce${n > 1 ? "s" : ""} en pause attend${n > 1 ? "ent" : ""} la vérification de ${n > 1 ? "leurs propriétaires" : "son propriétaire"}.`,
+    free: (n) => `Il reste ${n} vérification${n > 1 ? "s" : ""} offerte${n > 1 ? "s" : ""} sur 50.`,
+    mods: "Les e-mails et les réseaux sociaux ne sont pas encore branchés : ce sera ma prochaine mission.",
+    sugg: { first: "Ma suggestion : publier ta première annonce, elle servira de vitrine pour Google et les réseaux.", pend: "Ma suggestion : répondre aux demandes en attente, les locataires n'aiment pas attendre.", verify: "Ma suggestion : relancer les membres qui ne sont pas encore vérifiés, tant que c'est offert.", post: "Ma suggestion : publier le carrousel Instagram de lancement ce soir, entre 18 et 20 heures." },
+    close: "Par quoi veux-tu que je commence, machine ?",
+    err: "Je n'arrive pas à joindre Yuniid pour le moment. Réessaie dans un instant.",
+  },
+  nl: {
+    lead: "Je Yuniid-assistent. Activeer hem één keer: klap daarna twee keer in je handen of zeg ‘Jarvis’ voor je overzicht.",
+    go: "Jarvis activeren", tips: "Microfoon en geluid nodig · spatie of een tik op de bol werkt ook.",
+    login: "Log in met je admin-account om Jarvis te wekken.", loginBtn: "Inloggen", denied: "Alleen voor de admin van Yuniid.",
+    sleep: "Stand-by · klap klap of ‘Jarvis’", sleepNoMic: "Stand-by · tik op de bol", listen: "Ik luister", think: "Bezig met analyseren", speak: "Overzicht",
+    p: { members: "Leden", verified: "Geverifieerd", items: "Advertenties online", pending: "Openstaande aanvragen", visitors: "Bezoekers", money: "Ontvangen", since: "sinds je laatste bezoek", today: "vandaag", free: "gratis verificaties over", mods: "Modules", site: "Yuniid-platform", mail: "E-mails", insta: "Instagram", x: "X", connected: "verbonden", todo: "te koppelen", sources: "Herkomst" },
+    hello: (h, n) => `${h < 5 || h >= 18 ? "Goedenavond" : h < 12 ? "Goedemorgen" : "Goedemiddag"}${n ? " " + n : ""}.`,
+    ago: (m) => m < 90 ? `Sinds je laatste bezoek, ${Math.max(1, Math.round(m))} minu${Math.round(m) > 1 ? "ten" : "ut"} geleden` : m < 1440 ? `Sinds je laatste bezoek, ${Math.round(m / 60)} uur geleden` : m < 2880 ? "Sinds gisteren" : `Sinds je laatste bezoek, ${Math.round(m / 1440)} dagen geleden`,
+    members: (n, v) => n ? `: ${n} nieuw${n > 1 ? "e leden" : " lid"}${v ? ` en ${v} geverifieerde identiteit${v > 1 ? "en" : ""}` : ""}.` : v ? `: ${v} geverifieerde identiteit${v > 1 ? "en" : ""}, geen nieuwe leden.` : ": geen nieuwe leden.",
+    total: (u, v) => `Yuniid telt ${u} ${u > 1 ? "leden" : "lid"}, ${v ? `waarvan ${v} geverifieerd` : "nog niemand geverifieerd"}.`,
+    items: (n, list, a) => (n ? `Advertenties: ${n} nieuw${n > 1 ? "e" : "e"}${list ? ", waaronder " + list : ""}. ` : "Geen nieuwe advertenties. ") + (a ? `${a} advertentie${a > 1 ? "s staan" : " staat"} online.` : "Nog geen advertenties online."),
+    item: (t, c) => `‘${t}’ in ${c}`,
+    book: (n, p) => (n ? `Verhuur: ${n} nieuwe aanvra${n > 1 ? "gen" : "ag"}. ` : "") + (p ? `${p} aanvra${p > 1 ? "gen wachten" : "ag wacht"} op antwoord.` : n ? "Alles is afgehandeld." : "Geen nieuwe huuraanvragen."),
+    money: (v, f) => `${v} ontvangen, waarvan ${f} commissie voor Yuniid.`,
+    traffic: (v, src, t) => v ? `Bezoekers: ${v}${src ? ", vooral via " + src : ""}. ${t ? `Vandaag al ${t}.` : ""}` : "Nog geen bezoekers gemeten in deze periode.",
+    and: " en ",
+    waiting: (n) => `Let op: ${n} gepauzeerde advertentie${n > 1 ? "s wachten" : " wacht"} op de verificatie van de eigenaar.`,
+    free: (n) => `Nog ${n} gratis verificatie${n > 1 ? "s" : ""} van de 50.`,
+    mods: "E-mails en sociale media zijn nog niet gekoppeld: dat wordt mijn volgende missie.",
+    sugg: { first: "Mijn suggestie: plaats je eerste advertentie, als etalage voor Google en sociale media.", pend: "Mijn suggestie: beantwoord de openstaande aanvragen, huurders wachten niet graag.", verify: "Mijn suggestie: herinner leden die nog niet geverifieerd zijn, zolang het gratis is.", post: "Mijn suggestie: plaats vanavond tussen 18 en 20 uur de Instagram-carrousel van de lancering." },
+    close: "Waar zal ik mee beginnen, baas?",
+    err: "Ik kan Yuniid nu niet bereiken. Probeer het zo meteen opnieuw.",
+  },
+  en: {
+    lead: "Your Yuniid assistant. Activate it once, then clap twice or say ‘Jarvis’ for your briefing.",
+    go: "Activate Jarvis", tips: "Microphone and sound needed · Space or a tap on the sphere also work.",
+    login: "Log in with your admin account to wake Jarvis.", loginBtn: "Log in", denied: "Yuniid admin only.",
+    sleep: "Standby · clap clap or ‘Jarvis’", sleepNoMic: "Standby · tap the sphere", listen: "Listening", think: "Analysing", speak: "Briefing",
+    p: { members: "Members", verified: "Verified IDs", items: "Live listings", pending: "Pending requests", visitors: "Visitors", money: "Collected", since: "since your last visit", today: "today", free: "free verifications left", mods: "Modules", site: "Yuniid platform", mail: "Email", insta: "Instagram", x: "X", connected: "connected", todo: "to connect", sources: "Sources" },
+    hello: (h, n) => `${h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"}${n ? " " + n : ""}.`,
+    ago: (m) => m < 90 ? `Since your last visit ${Math.max(1, Math.round(m))} minute${Math.round(m) > 1 ? "s" : ""} ago` : m < 1440 ? `Since your last visit ${Math.round(m / 60)} hours ago` : m < 2880 ? "Since yesterday" : `Since your last visit ${Math.round(m / 1440)} days ago`,
+    members: (n, v) => n ? `, ${n} new member${n > 1 ? "s" : ""}${v ? ` and ${v} verified ID${v > 1 ? "s" : ""}` : ""}.` : v ? `, ${v} verified ID${v > 1 ? "s" : ""}, no new members.` : ", no new members.",
+    total: (u, v) => `Yuniid now has ${u} member${u > 1 ? "s" : ""}, ${v ? `${v} verified` : "none verified yet"}.`,
+    items: (n, list, a) => (n ? `Listings: ${n} new${list ? ", including " + list : ""}. ` : "No new listings. ") + (a ? `${a} listing${a > 1 ? "s are" : " is"} live.` : "No live listings yet."),
+    item: (t, c) => `‘${t}’ in ${c}`,
+    book: (n, p) => (n ? `Rentals: ${n} new request${n > 1 ? "s" : ""}. ` : "") + (p ? `${p} request${p > 1 ? "s are" : " is"} waiting for an answer.` : n ? "All handled." : "No new rental requests."),
+    money: (v, f) => `${v} collected, including ${f} commission for Yuniid.`,
+    traffic: (v, src, t) => v ? `Audience: ${v} visitor${v > 1 ? "s" : ""}${src ? ", mostly from " + src : ""}. ${t ? `${t} so far today.` : ""}` : "No visitors measured over the period yet.",
+    and: " and ",
+    waiting: (n) => `Heads-up: ${n} paused listing${n > 1 ? "s are" : " is"} waiting for the owner's verification.`,
+    free: (n) => `${n} of 50 free verifications left.`,
+    mods: "Email and social networks aren't connected yet: that's my next mission.",
+    sugg: { first: "My suggestion: publish your first listing, it will be the showcase for Google and social media.", pend: "My suggestion: answer the pending requests, renters don't like to wait.", verify: "My suggestion: nudge members who aren't verified yet, while it's free.", post: "My suggestion: post the Instagram launch carousel tonight, between 6 and 8 pm." },
+    close: "What would you like me to handle first, boss?",
+    err: "I can't reach Yuniid right now. Try again in a moment.",
+  },
+};
+const LOC = { fr: "fr-BE", nl: "nl-BE", en: "en-GB" };
+let lang = (new URLSearchParams(location.search).get("lang") || navigator.language || "fr").slice(0, 2);
+if (!L[lang]) lang = "fr";
+let T = L[lang];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const eur = (c) => new Intl.NumberFormat(LOC[lang], { style: "currency", currency: "EUR" }).format((c || 0) / 100);
+
+// ---------- Horloge ----------
+const tick = () => { $("clock").textContent = new Date().toLocaleTimeString(LOC[lang], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+setInterval(tick, 1000); tick();
+
+// ---------- Sphère ----------
+const cv = $("orb"), cx = cv.getContext("2d"), W = cv.width, R = W * 0.29;
+const N = 900, pts = [];
+for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.399963; pts.push([Math.cos(th) * r, y, Math.sin(th) * r]); }
+let level = 0, target = 0, rot = 0, mode = "sleep";
+function draw(t) {
+  level += (target - level) * 0.15;
+  rot += 0.003 + level * 0.02;
+  cx.clearRect(0, 0, W, W);
+  const c = W / 2, r = R * (1 + level * 0.18), cs = Math.cos(rot), sn = Math.sin(rot), tl = 0.35;
+  const g = cx.createRadialGradient(c, c, 0, c, c, r * 1.6);
+  g.addColorStop(0, `rgba(150,225,255,${0.75 + level * 0.25})`); g.addColorStop(0.3, "rgba(40,150,255,.38)"); g.addColorStop(1, "rgba(0,40,120,0)");
+  cx.fillStyle = g; cx.beginPath(); cx.arc(c, c, r * 1.6, 0, 7); cx.fill();
+  for (const [x, y, z] of pts) {
+    const X = x * cs - z * sn, Z = x * sn + z * cs, Y = y * Math.cos(tl) - Z * Math.sin(tl), Z2 = y * Math.sin(tl) + Z * Math.cos(tl);
+    const j = 1 + (mode === "speak" ? Math.sin(t / 90 + x * 9 + y * 7) * level * 0.12 : 0);
+    const a = (Z2 + 1.2) / 2.2;
+    cx.fillStyle = `rgba(${150 + a * 105},${220 + a * 35},255,${0.15 + a * 0.85})`;
+    cx.fillRect(c + X * r * j, c + Y * r * j, 1.2 + a * 2.2, 1.2 + a * 2.2);
+  }
+  cx.lineWidth = 2;
+  for (let k = 0; k < 4; k++) {
+    const rr = r * (1.28 + k * 0.13), sp = (k % 2 ? -1 : 1) * (t / (2600 - k * 400)), seg = 3 + k;
+    cx.strokeStyle = `rgba(56,182,255,${0.55 - k * 0.1})`;
+    for (let s = 0; s < seg; s++) { const a0 = sp + (s / seg) * Math.PI * 2; cx.beginPath(); cx.arc(c, c, rr, a0, a0 + (Math.PI * 2 / seg) * 0.62); cx.stroke(); }
+  }
+  cx.strokeStyle = "rgba(56,182,255,.35)";
+  for (let k = 0; k < 72; k++) { const a0 = (k / 72) * Math.PI * 2 + t / 9000, r1 = r * 1.9, r2 = r1 + (k % 6 ? 8 : 20); cx.beginPath(); cx.moveTo(c + Math.cos(a0) * r1, c + Math.sin(a0) * r1); cx.lineTo(c + Math.cos(a0) * r2, c + Math.sin(a0) * r2); cx.stroke(); }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// ---------- Panneaux ----------
+function panels(d) {
+  const P = T.p, top = (d && d.sources || []).map((s) => esc(s.source)).join(" · ");
+  const card = (h, big, delta, sub) => `<div class="panel"><h3>${h}</h3><div><span class="big">${big}</span>${delta ? `<span class="delta">${delta}</span>` : ""}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  const v = (x) => (d ? x : "—");
+  $("left").innerHTML =
+    card(P.members, v(d && d.totals.users), d && d.users ? "+" + d.users : "", P.since) +
+    card(P.verified, v(d && d.totals.verified), d && d.verified ? "+" + d.verified : "", d ? `${d.free_left} ${P.free}` : "") +
+    card(P.items, v(d && d.totals.active), d && d.items ? "+" + d.items : "", d && d.waiting ? `${d.waiting} ⏸` : "");
+  $("right").innerHTML =
+    card(P.visitors, v(d && d.visits.visitors), "", d ? `${d.today_visitors} ${P.today}${top ? " · " + top : ""}` : "") +
+    card(P.pending, v(d && d.pending), d && d.bookings ? "+" + d.bookings : "", "") +
+    card(P.money, v(d && eur(d.money.volume)), "", P.since) +
+    `<div class="panel mods"><h3>${P.mods}</h3><div>${P.site}<span class="dot on">● ${P.connected}</span></div><div>${P.mail}<span class="dot off">○ ${P.todo}</span></div><div>${P.insta}<span class="dot off">○ ${P.todo}</span></div><div>${P.x}<span class="dot off">○ ${P.todo}</span></div></div>`;
+}
+panels(null);
+
+// ---------- Compte rendu ----------
+function script(d) {
+  const mins = (new Date(d.now) - new Date(d.since)) / 60000, out = [];
+  out.push(T.hello(new Date().getHours(), d.name));
+  out.push(T.ago(mins) + T.members(d.users, d.verified) + " " + T.total(d.totals.users, d.totals.verified));
+  out.push(T.items(d.items, d.new_items.slice(0, 2).map((i) => T.item(i.title, i.city)).join(T.and), d.totals.active));
+  out.push(T.book(d.bookings, d.pending));
+  if (d.money.volume) out.push(T.money(eur(d.money.volume), eur(d.money.fees)));
+  const src = d.sources.map((s) => s.source).slice(0, 2).join(T.and);
+  out.push(T.traffic(d.visits.visitors, src, d.today_visitors));
+  if (d.waiting) out.push(T.waiting(d.waiting));
+  if (d.free_left) out.push(T.free(d.free_left));
+  out.push(T.mods);
+  out.push(d.pending ? T.sugg.pend : !d.totals.active ? T.sugg.first : d.totals.verified < d.totals.users && d.free_left ? T.sugg.verify : T.sugg.post);
+  out.push(T.close);
+  return out.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+let voice = null;
+function pickVoice() {
+  const vs = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(lang));
+  const pref = ["Thomas", "Daniel", "Google", "Xander", "Siri", "Amélie", "Ellen"];
+  voice = vs.sort((a, b) => (pref.findIndex((p) => a.name.includes(p)) + 99) % 99 - (pref.findIndex((p) => b.name.includes(p)) + 99) % 99)[0] || null;
+}
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(line) {
+  return new Promise((res) => {
+    $("say").textContent = line;
+    if (!("speechSynthesis" in window)) return setTimeout(res, 900 + line.length * 45);
+    const u = new SpeechSynthesisUtterance(line);
+    u.lang = LOC[lang]; if (voice) u.voice = voice; u.rate = 1.02; u.pitch = 0.95;
+    u.onend = u.onerror = () => res();
+    speechSynthesis.speak(u);
+  });
+}
+function setMode(m) {
+  mode = m;
+  $("state").textContent = { sleep: mic ? T.sleep : T.sleepNoMic, listen: T.listen, think: T.think, speak: T.speak }[m];
+  target = { sleep: 0.05, listen: 0.35, think: 0.5, speak: 0.9 }[m];
+}
+let busy = false, calm = 0;
+async function wake(force) {
+  if (busy || (!force && performance.now() < calm)) return; busy = true;
+  setMode("think");
+  try {
+    const since = localStorage.getItem("jarvis_last") || "";
+    const r = await fetch("/api/admin/brief?since=" + encodeURIComponent(since), { credentials: "same-origin" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    panels(d);
+    setMode("speak");
+    const pulse = setInterval(() => { target = 0.6 + Math.random() * 0.4; }, 140);
+    for (const line of script(d)) await speak(line);
+    clearInterval(pulse);
+    localStorage.setItem("jarvis_last", d.now);
+  } catch (e) { setMode("speak"); await speak(T.err); }
+  calm = performance.now() + 4000; busy = false; setMode("sleep");
+}
+
+// ---------- Réveil : double clap, « Jarvis », espace, toucher ----------
+let mic = false;
+async function listenClaps() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser();
+  an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  let floor = 0.02, last = 0, hot = false, claps = [];
+  mic = true;
+  const loop = () => {
+    an.getFloatTimeDomainData(buf);
+    let peak = 0, sum = 0; for (const x of buf) { const a = Math.abs(x); if (a > peak) peak = a; sum += a * a; }
+    const rms = Math.sqrt(sum / buf.length), now = performance.now();
+    if (!busy && mode === "sleep") target = 0.05 + Math.min(0.3, rms * 4);
+    // Un clap : pic net, bien au-dessus du bruit ambiant, et bref.
+    if (!hot && peak > 0.35 && peak > floor * 8 && now - last > 120) { hot = true; last = now; claps = claps.filter((c) => now - c < 900); claps.push(now);
+      if (claps.length >= 2 && now - claps[claps.length - 2] > 150) { claps = []; if (!busy) wake(); } }
+    if (hot && peak < 0.2) hot = false;
+    floor = floor * 0.995 + rms * 0.005;
+    requestAnimationFrame(loop);
+  };
+  loop();
+}
+function listenWord() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  const rec = new SR(); rec.lang = LOC[lang]; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (/jarvis|jarv[iy]/i.test(e.results[i][0].transcript) && !busy) { wake(); break; } };
+  rec.onend = () => { setTimeout(() => { try { rec.start(); } catch (_) {} }, 400); };
+  try { rec.start(); } catch (_) {}
+}
+cv.onclick = () => wake(true);
+addEventListener("keydown", (e) => { if (e.code === "Space" && $("gate").classList.contains("hide")) { e.preventDefault(); wake(true); } });
+
+// ---------- Démarrage ----------
+async function start() {
+  $("g-lead").textContent = T.lead; $("go").textContent = T.go; $("g-tips").textContent = T.tips;
+  let me = null;
+  try { me = await (await fetch("/api/me", { credentials: "same-origin" })).json(); } catch (_) {}
+  const u = me && (me.user || (me.email ? me : null));
+  if (u && u.lang && L[u.lang] && !new URLSearchParams(location.search).get("lang")) { lang = u.lang; T = L[lang]; document.documentElement.lang = lang; $("g-lead").textContent = T.lead; $("go").textContent = T.go; $("g-tips").textContent = T.tips; panels(null); }
+  if (!u) { $("g-lead").textContent = T.login; $("go").outerHTML = `<a href="/connexion?next=/jarvis">${T.loginBtn}</a>`; $("g-tips").textContent = ""; return; }
+  if (!u.is_admin) { $("g-lead").textContent = T.denied; $("go").classList.add("hide"); $("g-tips").textContent = ""; return; }
+  $("go").onclick = async () => {
+    $("gate").classList.add("hide");
+    if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); // débloque le son (iPhone)
+    try { await listenClaps(); } catch (_) { mic = false; }
+    listenWord();
+    setMode("sleep");
+    wake(true);
+  };
+}
+setMode("sleep");
+start();
+})();
+</script>
+</body>
+</html>
