@@ -9,6 +9,7 @@ import * as wallet from "./wallet.js";
 import * as checks from "./checks.js";
 import * as seo from "./seo.js";
 import * as admin from "./admin.js";
+import * as jarvis from "./jarvis.js";
 import * as identity from "./identity.js";
 
 const routes = [
@@ -50,6 +51,7 @@ const routes = [
   ["GET", /^\/api\/admin\/users\.csv$/, admin.usersCsv],
   ["GET", /^\/api\/admin\/activity$/, admin.activity],
   ["GET", /^\/api\/admin\/brief$/, admin.brief],
+  ["POST", /^\/api\/admin\/jarvis$/, jarvis.chat],
   ["GET", /^\/api\/bookings\/([a-z0-9]+)\/checks\/(pickup|return)\/([a-z0-9]+\.(?:jpg|png|webp))$/, checks.photo],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit-card$/, deposit.saveCard],
   ["POST", /^\/api\/bookings\/([a-z0-9]+)\/deposit$/, deposit.decide],

@@ -15,5 +15,8 @@
     "esbuild": "^0.24.0",
     "sql.js": "^1.10.3",
     "wrangler": "^4.20.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
   }
 }
