@@ -232,10 +232,14 @@ if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged 
 function speak(line) {
   return new Promise((res) => {
     $("say").textContent = line;
-    if (!("speechSynthesis" in window)) return setTimeout(res, 900 + line.length * 45);
+    let done = false; const end = () => { if (!done) { done = true; clearTimeout(dog); res(); } };
+    // Filet de sécurité : si le navigateur ne signale jamais la fin (iPhone), on passe à la phrase suivante.
+    const dog = setTimeout(end, 1800 + line.length * 75);
+    if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(line);
     u.lang = LOC[lang]; if (voice) u.voice = voice; u.rate = 1.02; u.pitch = 0.95;
-    u.onend = u.onerror = () => res();
+    u.onend = u.onerror = end;
+    try { speechSynthesis.resume(); } catch (_) {}
     speechSynthesis.speak(u);
   });
 }
@@ -245,9 +249,11 @@ function setMode(m) {
   target = { sleep: 0.05, listen: 0.35, think: 0.5, speak: 0.9 }[m];
 }
 let busy = false, calm = 0;
-async function wake(force) {
+async function wake(force, greeted) {
   if (busy || (!force && performance.now() < calm)) return; busy = true;
   setMode("think");
+  // Sur iPhone, la voix reste muette tant que le micro est ouvert : on le coupe pendant le compte rendu.
+  micOff();
   try {
     const since = localStorage.getItem("jarvis_last") || "";
     const r = await fetch("/api/admin/brief?since=" + encodeURIComponent(since), { credentials: "same-origin" });
@@ -256,23 +262,31 @@ async function wake(force) {
     panels(d);
     setMode("speak");
     const pulse = setInterval(() => { target = 0.6 + Math.random() * 0.4; }, 140);
-    for (const line of script(d)) await speak(line);
+    const lines = script(d);
+    for (const line of greeted ? lines.slice(1) : lines) await speak(line);
     clearInterval(pulse);
     localStorage.setItem("jarvis_last", d.now);
   } catch (e) { setMode("speak"); await speak(T.err); }
-  calm = performance.now() + 4000; busy = false; setMode("sleep");
+  calm = performance.now() + 4000; busy = false;
+  if (micWanted) await micOn();
+  setMode("sleep");
 }
 
 // ---------- Réveil : double clap, « Jarvis », espace, toucher ----------
-let mic = false;
-async function listenClaps() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser();
-  an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
+let mic = false, micWanted = false, stream = null, actx = null, rec = null, recOn = false;
+async function micOn() {
+  if (stream) return;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (_) { mic = false; micWanted = false; return; }
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  const an = actx.createAnalyser(), mine = stream;
+  an.fftSize = 1024; actx.createMediaStreamSource(stream).connect(an);
   const buf = new Float32Array(an.fftSize);
   let floor = 0.02, last = 0, hot = false, claps = [];
   mic = true;
   const loop = () => {
+    if (stream !== mine) return;
     an.getFloatTimeDomainData(buf);
     let peak = 0, sum = 0; for (const x of buf) { const a = Math.abs(x); if (a > peak) peak = a; sum += a * a; }
     const rms = Math.sqrt(sum / buf.length), now = performance.now();
@@ -285,14 +299,22 @@ async function listenClaps() {
     requestAnimationFrame(loop);
   };
   loop();
+  listenWord();
+}
+function micOff() {
+  recOn = false; try { rec && rec.abort(); } catch (_) {}
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (actx) { try { actx.close(); } catch (_) {} actx = null; }
 }
 function listenWord() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return;
-  const rec = new SR(); rec.lang = LOC[lang]; rec.continuous = true; rec.interimResults = true;
-  rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (/jarvis|jarv[iy]/i.test(e.results[i][0].transcript) && !busy) { wake(); break; } };
-  rec.onend = () => { setTimeout(() => { try { rec.start(); } catch (_) {} }, 400); };
-  try { rec.start(); } catch (_) {}
+  if (!rec) {
+    rec = new SR(); rec.lang = LOC[lang]; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (/jarvis|jarv[iy]/i.test(e.results[i][0].transcript) && !busy) { wake(); break; } };
+    rec.onend = () => { if (recOn) setTimeout(() => { if (recOn) try { rec.start(); } catch (_) {} }, 400); };
+  }
+  recOn = true; try { rec.start(); } catch (_) {}
 }
 cv.onclick = () => wake(true);
 addEventListener("keydown", (e) => { if (e.code === "Space" && $("gate").classList.contains("hide")) { e.preventDefault(); wake(true); } });
@@ -306,13 +328,19 @@ async function start() {
   if (u && u.lang && L[u.lang] && !new URLSearchParams(location.search).get("lang")) { lang = u.lang; T = L[lang]; document.documentElement.lang = lang; $("g-lead").textContent = T.lead; $("go").textContent = T.go; $("g-tips").textContent = T.tips; panels(null); }
   if (!u) { $("g-lead").textContent = T.login; $("go").outerHTML = `<a href="/connexion?next=/jarvis">${T.loginBtn}</a>`; $("g-tips").textContent = ""; return; }
   if (!u.is_admin) { $("g-lead").textContent = T.denied; $("go").classList.add("hide"); $("g-tips").textContent = ""; return; }
-  $("go").onclick = async () => {
+  const first = String(u.name || "").split(" ")[0];
+  $("go").onclick = () => {
     $("gate").classList.add("hide");
-    if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); // débloque le son (iPhone)
-    try { await listenClaps(); } catch (_) { mic = false; }
-    listenWord();
-    setMode("sleep");
-    wake(true);
+    // Première phrase dite tout de suite, pendant le toucher : c'est ce qui autorise la voix sur iPhone.
+    if ("speechSynthesis" in window) {
+      speechSynthesis.cancel();
+      const hi = new SpeechSynthesisUtterance(T.hello(new Date().getHours(), first));
+      hi.lang = LOC[lang]; if (voice) hi.voice = voice; hi.rate = 1.02; hi.pitch = 0.95;
+      speechSynthesis.speak(hi);
+    }
+    $("say").textContent = T.hello(new Date().getHours(), first);
+    micWanted = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    wake(true, true);
   };
 }
 setMode("sleep");
